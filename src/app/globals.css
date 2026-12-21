@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --fg: #101828;
+  --muted: #667085;
+  --line: #e4e7ec;
+  --brand: #059669;
+  --brand-hover: #047857;
+  --brand-fg: #ffffff;
+  --brand-soft: #ecfdf5;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #111827;
+  --surface: #1f2937;
+  --surface-2: #374151;
+  --fg: #f9fafb;
+  --muted: #9ca3af;
+  --line: #374151;
+  --brand: #34d399;
+  --brand-hover: #6ee7b7;
+  --brand-fg: #052e22;
+  --brand-soft: #0e2a22;
+  --danger: #f87171;
+  --danger-soft: #2a1416;
+  --warn: #fbbf24;
+  --warn-soft: #2a2110;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-fg);
+}
+
+@keyframes pay-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pay-check-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pay-check-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pay-ring-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes pay-shine {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(130%) skewX(-18deg);
+  }
+}
+
+@keyframes pay-spark {
+  0% {
+    transform: rotate(var(--a)) translateY(-2.4rem) scale(0);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--a)) translateY(-5.2rem) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes pay-check-bounce {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.pay-overlay {
+  animation: pay-overlay-in 0.35s ease-out both;
+}
+
+.pay-check {
+  animation:
+    pay-check-pop 0.55s cubic-bezier(0.22, 1.4, 0.36, 1) 0.1s both,
+    pay-check-bounce 2.4s ease-in-out 0.9s infinite;
+}
+
+.pay-check-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: pay-check-draw 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.5s forwards;
+}
+
+.pay-shine {
+  background: linear-gradient(
+    110deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 70%
+  );
+  animation: pay-shine 0.9s ease-out 0.85s both;
+}
+
+.pay-ring {
+  animation: pay-ring-pulse 1.8s ease-out 0.35s infinite;
+}
+
+.pay-ring-2 {
+  animation-delay: 1.05s;
+}
+
+.pay-spark {
+  animation: pay-spark 0.9s ease-out 0.75s both;
+}
+
+@keyframes cart-item-in {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) scale(0.98);
+    background-color: var(--brand-soft);
+  }
+  55% {
+    opacity: 1;
+    background-color: var(--brand-soft);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    background-color: transparent;
+  }
+}
+
+.cart-item-enter {
+  animation: cart-item-in 0.6s ease-out both;
+}
+
+@keyframes cart-item-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    background-color: var(--danger-soft);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.98);
+    background-color: var(--danger-soft);
+  }
+}
+
+.cart-item-leave {
+  animation: cart-item-out 0.32s ease-in both;
+  pointer-events: none;
+}
