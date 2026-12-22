@@ -52,11 +52,8 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Laporan</h1>
-        <p className="mt-1 text-sm text-muted">
-          Ringkasan penjualan, Omzet dan produk terlaris
-        </p>
+      <div className="page-header">
+        <h1 className="page-title">Laporan</h1>
       </div>
 
       <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">

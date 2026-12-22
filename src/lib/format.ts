@@ -27,6 +27,13 @@ const dateOnly = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 });
 
+// Tanggal hari ini (YYYY-MM-DD) di zona Asia/Jakarta.
+export function todayJakarta(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(
+    new Date(),
+  );
+}
+
 export function formatDate(value: string): string {
   const date = new Date(`${value}T00:00:00+07:00`);
   if (Number.isNaN(date.getTime())) return value;

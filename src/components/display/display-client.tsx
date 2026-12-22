@@ -9,7 +9,7 @@ import { formatRupiah } from "@/lib/format";
 import { playSuccessSound } from "@/lib/sound";
 import type { DisplayState } from "@/lib/types";
 
-const AD_SLIDES = ["/ads/ads1.png", "/ads/ads2.png", "/ads/ads3.png"];
+const AD_SLIDES = ["/ads/ads.png", "/ads/ads1.png", "/ads/ads2.png"];
 const AD_INTERVAL_MS = 4000;
 
 const clockDateFormat = new Intl.DateTimeFormat("id-ID", {
@@ -28,15 +28,6 @@ const clockTimeFormat = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 });
 
-function formatClock(date: Date) {
-  const time = clockTimeFormat
-    .formatToParts(date)
-    .filter((part) => part.type !== "literal")
-    .map((part) => part.value)
-    .join(":");
-  return `${clockDateFormat.format(date)} ${time}`;
-}
-
 const sliderStyle = {
   height: "100%",
   "--swiper-pagination-color": "#ffffff",
@@ -45,6 +36,15 @@ const sliderStyle = {
   "--swiper-pagination-bullet-size": "8px",
   "--swiper-pagination-bullet-horizontal-gap": "4px",
 } as CSSProperties;
+
+function formatClock(date: Date) {
+  const time = clockTimeFormat
+    .formatToParts(date)
+    .filter((part) => part.type !== "literal")
+    .map((part) => part.value)
+    .join(":");
+  return `${clockDateFormat.format(date)} ${time}`;
+}
 
 type CartRow = {
   kind: "active" | "exiting";
@@ -64,55 +64,62 @@ function AutoScrollItems({
   paid: boolean;
 }) {
   const [prevItems, setPrevItems] = useState(items);
+  // Newest item on top; older items move down as new items are added.
   const [rows, setRows] = useState<CartRow[]>(() =>
-    items.map((item) => ({
-      kind: "active",
-      item,
-      key: `${itemKey(item)}|${item.qty}`,
-    })),
+    items
+      .slice()
+      .reverse()
+      .map((item) => ({
+        kind: "active",
+        item,
+        key: `${itemKey(item)}|${item.qty}`,
+      })),
   );
   const [exitingKeys, setExitingKeys] = useState<string[]>([]);
 
   if (items !== prevItems) {
-    const previous = prevItems;
-    const nextRows: CartRow[] = [];
+    const nextByKey = new Map(items.map((item) => [itemKey(item), item]));
+    const displayedKeys = new Set(rows.map((row) => itemKey(row.item)));
 
-    previous.forEach((previousItem, index) => {
-      const key = itemKey(previousItem);
-      const currentItem = items.find((item) => itemKey(item) === key);
-      if (currentItem) {
-        nextRows.push({
+    // Keep the current display order; mark removed rows as exiting and let
+    // existing exiting rows finish their animation.
+    const keptRows: CartRow[] = rows.map((row) => {
+      const key = itemKey(row.item);
+      const nextItem = nextByKey.get(key);
+      if (nextItem) {
+        return {
           kind: "active",
-          item: currentItem,
-          key: `${key}|${currentItem.qty}`,
-        });
-      } else {
-        nextRows.push({
-          kind: "exiting",
-          item: previousItem,
-          key: `exit-${key}-${index}`,
-        });
+          item: nextItem,
+          key: `${key}|${nextItem.qty}`,
+        };
       }
+      if (row.kind === "exiting") return row;
+      return {
+        kind: "exiting",
+        item: row.item,
+        key: `exit-${key}-${row.key}`,
+      };
     });
 
-    for (const item of items) {
-      if (
-        !previous.some(
-          (previousItem) => itemKey(previousItem) === itemKey(item),
-        )
-      ) {
-        nextRows.push({
-          kind: "active",
-          item,
-          key: `${itemKey(item)}|${item.qty}`,
-        });
-      }
-    }
+    // Newly added items go to the top; older items move down.
+    const prevKeys = new Set(prevItems.map(itemKey));
+    const addedRows: CartRow[] = items
+      .filter(
+        (item) =>
+          !prevKeys.has(itemKey(item)) && !displayedKeys.has(itemKey(item)),
+      )
+      .reverse()
+      .map((item) => ({
+        kind: "active" as const,
+        item,
+        key: `${itemKey(item)}|${item.qty}`,
+      }));
 
-    setRows(nextRows);
+    const merged = [...addedRows, ...keptRows];
+    setRows(merged);
     setPrevItems(items);
     setExitingKeys(
-      nextRows.filter((row) => row.kind === "exiting").map((row) => row.key),
+      merged.filter((row) => row.kind === "exiting").map((row) => row.key),
     );
   }
 
@@ -154,7 +161,6 @@ function AutoScrollItems({
       if (max <= 0) {
         offset = 0;
         list.style.transform = "translateY(0)";
-        frame = requestAnimationFrame(tick);
         return;
       }
 
@@ -283,6 +289,14 @@ function AutoScrollItems({
 }
 
 const AdCarousel = memo(function AdCarousel() {
+  useEffect(() => {
+    // Load every slide up front so no slide appears blank when it rotates in.
+    for (const src of AD_SLIDES) {
+      const image = new Image();
+      image.src = src;
+    }
+  }, []);
+
   return (
     <Swiper
       modules={[Autoplay, Pagination]}
@@ -299,6 +313,15 @@ const AdCarousel = memo(function AdCarousel() {
           <img
             src={src}
             alt={`Iklan ${index + 1}`}
+            loading="eager"
+            decoding="async"
+            onError={(e) => {
+              const img = e.currentTarget;
+              const tries = Number(img.dataset.retry ?? "0");
+              if (tries >= 3) return;
+              img.dataset.retry = String(tries + 1);
+              img.src = `${src}?retry=${tries + 1}`;
+            }}
             className="h-full w-full object-cover"
           />
         </SwiperSlide>
@@ -307,18 +330,9 @@ const AdCarousel = memo(function AdCarousel() {
   );
 });
 
-export function DisplayClient({
-  siteName,
-  description,
-  iconUrl,
-}: {
-  siteName: string;
-  description: string;
-  iconUrl: string | null;
-}) {
-  const [state, setState] = useState<DisplayState | null>(null);
+// Jam sendiri supaya tick tiap detik tidak merender ulang seluruh layar.
+function Clock() {
   const [now, setNow] = useState<Date | null>(null);
-  const previousStatusRef = useRef<DisplayState["status"] | null>(null);
 
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -330,14 +344,43 @@ export function DisplayClient({
     };
   }, []);
 
+  return (
+    <span className="rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-medium text-muted tabular-nums">
+      {now ? formatClock(now) : "\u00a0"}
+    </span>
+  );
+}
+
+export function DisplayClient({
+  siteName,
+  description,
+  iconUrl,
+  cashier,
+}: {
+  siteName: string;
+  description: string;
+  iconUrl: string | null;
+  cashier: string;
+}) {
+  const [state, setState] = useState<DisplayState | null>(null);
+  const previousStatusRef = useRef<DisplayState["status"] | null>(null);
+
   useEffect(() => {
+    if (!cashier) return;
     let active = true;
+    let lastRaw = "";
     async function load() {
       try {
-        const res = await fetch("/api/display", { cache: "no-store" });
+        const res = await fetch(
+          `/api/display?cashier=${encodeURIComponent(cashier)}`,
+          { cache: "no-store" },
+        );
         if (!res.ok) return;
-        const data = (await res.json()) as { state: DisplayState | null };
-        if (active) setState(data.state);
+        const raw = await res.text();
+        if (!active || raw === lastRaw) return;
+        lastRaw = raw;
+        const data = JSON.parse(raw) as { state: DisplayState | null };
+        setState(data.state);
       } catch {
         // Keep the last displayed state while the network is unavailable.
       }
@@ -348,7 +391,7 @@ export function DisplayClient({
       active = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [cashier]);
 
   const status = state?.status ?? "idle";
   const items = state?.items ?? [];
@@ -410,9 +453,7 @@ export function DisplayClient({
                     : "Pesanan Berjalan"}
               </span>
             )}
-            <span className="rounded-full border border-line bg-surface px-4 py-1.5 text-xs font-medium text-muted tabular-nums">
-              {now ? formatClock(now) : "\u00a0"}
-            </span>
+            <Clock />
           </div>
         </header>
 
@@ -430,6 +471,12 @@ export function DisplayClient({
                 <p className="mt-4 max-w-xl text-base text-muted">
                   {description || "Silakan sampaikan pesanan Anda ke kasir."}
                 </p>
+                {!cashier && (
+                  <p className="mt-6 max-w-xl rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-xs text-muted">
+                    Layar ini belum ditautkan ke kasir. Buka dari tombol
+                    &ldquo;Buka Display&rdquo; di halaman Kasir.
+                  </p>
+                )}
               </div>
             ) : (
               <div className="grid flex-1 gap-6 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-1">

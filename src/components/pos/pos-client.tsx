@@ -1,11 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createSale } from "@/actions/sales";
 import { ReceiptView } from "@/components/receipt/receipt-view";
+import { Modal } from "@/components/ui/modal";
 import { calcPaymentFee, feeLabel } from "@/lib/fees";
-import { formatDateTime, formatRupiah } from "@/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatRupiah,
+  todayJakarta,
+} from "@/lib/format";
 import { playSuccessSound } from "@/lib/sound";
 import type {
   CartItem,
@@ -21,6 +27,12 @@ type Receipt = {
   sale: CreatedSale;
   items: { name: string; qty: number; price: number; lineTotal: number }[];
 };
+
+const CART_STORAGE_KEY = "mypos:cart";
+
+function isExpired(product: Product) {
+  return product.expiredAt !== null && product.expiredAt < todayJakarta();
+}
 
 let beepCtx: AudioContext | null = null;
 
@@ -53,23 +65,28 @@ export function PosClient({
   settings,
   iconUrl,
   cashierName,
+  cashierUsername,
 }: {
   products: Product[];
   stats: TodayStats;
   settings: SiteSettings;
   iconUrl: string | null;
   cashierName: string;
+  cashierUsername: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Semua");
   const [page, setPage] = useState(1);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const cartLoaded = useRef(false);
+  const cartKey = `${CART_STORAGE_KEY}:${cashierName}`;
   const [methodId, setMethodId] = useState<number>(
     settings.paymentMethods.find((m) => m.isActive)?.id ?? 0,
   );
   const [paidInput, setPaidInput] = useState("");
   const [payOpen, setPayOpen] = useState(false);
+  const [expiredProduct, setExpiredProduct] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [pending, startTransition] = useTransition();
@@ -77,6 +94,74 @@ export function PosClient({
   useEffect(() => {
     if (receipt) playSuccessSound();
   }, [receipt]);
+
+  // Restore the saved cart when coming back to the POS page.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(cartKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const restored = (parsed as Partial<CartItem>[])
+            .map((item) => {
+              const product = products.find(
+                (p) => p.id === item.productId,
+              );
+              if (!product || product.stock <= 0) return null;
+              const qty = Math.trunc(Number(item.qty ?? 0));
+              if (!Number.isFinite(qty) || qty < 1) return null;
+              const next: CartItem = {
+                productId: product.id,
+                name: product.name,
+                price: product.price,
+                qty: Math.min(qty, product.stock),
+                stock: product.stock,
+              };
+              return next;
+            })
+            .filter((item): item is CartItem => item !== null);
+          if (restored.length > 0) queueMicrotask(() => setCart(restored));
+        }
+      }
+    } catch {
+      // Ignore broken storage data.
+    }
+    cartLoaded.current = true;
+    // Only restore once on mount; product list comes from the server render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+
+  // Save the cart so it survives page navigation.
+  useEffect(() => {
+    if (!cartLoaded.current) return;
+    try {
+      if (cart.length === 0) {
+        window.localStorage.removeItem(cartKey);
+      } else {
+        window.localStorage.setItem(cartKey, JSON.stringify(cart));
+      }
+    } catch {
+      // Storage may be unavailable.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart]);
+
+  // Lock page scroll on desktop so the POS fits one screen; restore on leave.
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const apply = () => {
+      document.documentElement.style.overflow = mq.matches ? "hidden" : "";
+      document.body.style.overflow = mq.matches ? "hidden" : "";
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => {
+      mq.removeEventListener("change", apply);
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+    };
+  }, []);
 
   const categories = useMemo(
     () => ["Semua", ...Array.from(new Set(products.map((p) => p.category)))],
@@ -96,15 +181,58 @@ export function PosClient({
     });
   }, [products, query, category]);
 
-  const PAGE_SIZE = 12;
+  const rootRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const [pageSize, setPageSize] = useState(12);
+  const pageSizeRef = useRef(12);
+  const hasProducts = filtered.length > 0;
+
+  // Fit the product grid to the available height on desktop.
   useEffect(() => {
-    setPage(1);
-  }, [query, category]);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    const root = rootRef.current;
+    const grid = gridRef.current;
+    if (!root || !grid) return;
+    const applySize = (next: number) => {
+      if (pageSizeRef.current === next) return;
+      pageSizeRef.current = next;
+      setPageSize(next);
+      setPage(1);
+    };
+    const update = () => {
+      if (window.innerWidth < 1024) {
+        applySize(12);
+        return;
+      }
+      const gap = 12;
+      const card = grid.querySelector<HTMLElement>("[data-product-card]");
+      const cardHeight = card ? card.offsetHeight : 118;
+      const footer = footerRef.current;
+      const top =
+        grid.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      const available =
+        root.clientHeight - top - (footer ? footer.offsetHeight + gap : 0);
+      const rows = Math.max(
+        1,
+        Math.floor((available + gap) / (cardHeight + gap)),
+      );
+      applySize(4 * rows);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [hasProducts]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paged = filtered.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
   );
 
   const activeMethods = useMemo(
@@ -132,6 +260,10 @@ export function PosClient({
     !pending && activeMethod !== null && (!isCash || paid >= total);
 
   function addToCart(product: Product) {
+    if (isExpired(product)) {
+      setExpiredProduct(product);
+      return;
+    }
     if (product.stock <= 0) return;
     const current = cart.find((item) => item.productId === product.id);
     if (current && current.qty >= product.stock) return;
@@ -271,6 +403,8 @@ export function PosClient({
     tax,
     baseTotal,
     fee,
+    feeConfig.type,
+    feeConfig.value,
     total,
     paid,
     change,
@@ -324,32 +458,44 @@ export function PosClient({
   }
 
   return (
-    <div className="flex flex-col gap-4 lg:h-[calc(100vh-7rem)] lg:gap-5 lg:overflow-hidden">
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Kasir</h1>
-          <p className="mt-1 text-sm text-muted">
-            Pilih produk, lalu selesaikan pembayaran.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <div className="rounded-2xl border border-line bg-surface px-4 py-2.5 shadow-sm">
-            <p className="text-xs text-muted">Transaksi hari ini</p>
-            <p className="text-xl font-bold tabular-nums">{stats.count}</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface px-4 py-2.5 shadow-sm">
-            <p className="text-xs text-muted">Omzet hari ini</p>
-            <p className="text-xl font-bold tabular-nums">
-              {formatRupiah(stats.total)}
-            </p>
+    <div
+      ref={rootRef}
+      className="flex flex-col gap-4 lg:h-[calc(100dvh-7rem)] lg:gap-5 lg:overflow-hidden"
+    >
+      <div className="page-header shrink-0">
+        <h1 className="page-title">Kasir</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          {cashierUsername && (
+            <a
+              href={`/display?cashier=${encodeURIComponent(cashierUsername)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-muted shadow-sm transition hover:border-brand hover:text-brand"
+            >
+              Buka Display
+            </a>
+          )}
+          <div className="flex items-stretch divide-x divide-line rounded-xl border border-line bg-surface shadow-sm">
+            <div className="px-4 py-2">
+              <p className="text-[11px] text-muted">Transaksi hari ini</p>
+              <p className="text-lg font-bold leading-tight tabular-nums">
+                {stats.count}
+              </p>
+            </div>
+            <div className="px-4 py-2">
+              <p className="text-[11px] text-muted">Omzet hari ini</p>
+              <p className="text-lg font-bold leading-tight tabular-nums">
+                {formatRupiah(stats.total)}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <section className="flex min-h-0 flex-col gap-3">
-          <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
-            <label className="relative flex-1">
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
+        <section className="flex min-w-0 flex-col gap-3 lg:flex-1">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <label className="relative w-full sm:w-64">
               <span className="sr-only">Cari produk</span>
               <svg
                 viewBox="0 0 24 24"
@@ -366,28 +512,33 @@ export function PosClient({
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Cari Produk atau SKU"
-                className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-muted focus:border-brand"
+                className="w-full rounded-xl border border-line bg-surface py-2 pl-10 pr-4 text-sm outline-none transition placeholder:text-muted focus:border-brand"
               />
             </label>
-          </div>
-
-          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={`shrink-0 cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
-                  category === cat
-                    ? "border-brand bg-brand-soft text-brand"
-                    : "border-line bg-surface text-muted hover:text-fg"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setCategory(cat);
+                    setPage(1);
+                  }}
+                  className={`shrink-0 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    category === cat
+                      ? "border-brand bg-brand-soft text-brand"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -399,18 +550,25 @@ export function PosClient({
             </div>
           ) : (
             <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div
+              ref={gridRef}
+              className="thin-scroll grid grid-cols-2 content-start gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            >
               {paged.map((product) => {
                 const qty = inCart(product.id);
                 const soldOut = product.stock <= 0;
                 const maxed = qty >= product.stock;
+                const expired = isExpired(product);
                 return (
                   <button
                     key={product.id}
                     type="button"
+                    data-product-card
                     onClick={() => addToCart(product)}
                     disabled={soldOut || maxed}
-                    className="group relative flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-line bg-surface p-3.5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-brand hover:bg-surface-2/40 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:bg-surface disabled:hover:shadow-sm"
+                    className={`group relative flex cursor-pointer flex-col gap-1 rounded-xl border bg-surface p-3 text-left shadow-sm transition duration-150 hover:border-brand hover:bg-surface-2/40 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:bg-surface disabled:hover:shadow-sm ${
+                      expired ? "border-danger/50" : "border-line"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
@@ -422,7 +580,7 @@ export function PosClient({
                         </span>
                       )}
                     </div>
-                    <span className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug">
+                    <span className="line-clamp-2 text-sm font-semibold leading-snug">
                       {product.name}
                     </span>
                     {product.sku && (
@@ -430,30 +588,37 @@ export function PosClient({
                         {product.sku}
                       </span>
                     )}
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="text-[15px] font-semibold tabular-nums text-brand">
+                    <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+                      <span className="text-sm font-semibold tabular-nums text-brand">
                         {formatRupiah(product.price)}
                       </span>
                       <span
                         className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          soldOut
+                          expired || soldOut
                             ? "bg-danger-soft text-danger"
                             : product.stock <= 5
                               ? "bg-warn-soft text-warn"
                               : "bg-surface-2 text-muted"
                         }`}
                       >
-                        {soldOut ? "Stok habis" : `Stok ${product.stock}`}
+                        {expired
+                          ? "Kedaluwarsa"
+                          : soldOut
+                            ? "Stok habis"
+                            : `Stok ${product.stock}`}
                       </span>
                     </div>
                   </button>
                 );
               })}
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 pt-1">
+            <div
+              ref={footerRef}
+              className="flex shrink-0 flex-wrap items-center justify-between gap-3 pt-1"
+            >
               <p className="text-xs text-muted">
-                Menampilkan {(currentPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(currentPage * PAGE_SIZE, filtered.length)} dari{" "}
+                Menampilkan {(currentPage - 1) * pageSize + 1}–
+                {Math.min(currentPage * pageSize, filtered.length)} dari{" "}
                 {filtered.length} produk
               </p>
               <div className="flex items-center gap-2">
@@ -483,9 +648,9 @@ export function PosClient({
           </div>
         </section>
 
-        <aside className="min-h-0 lg:sticky lg:top-4 lg:self-start lg:overflow-y-auto">
-          <div className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-md">
-            <div className="flex items-center justify-between">
+        <aside className="min-h-0 lg:relative lg:w-[380px] lg:shrink-0">
+          <div className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-md lg:absolute lg:inset-0">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3">
               <h2 className="text-base font-semibold">
                 Keranjang{" "}
                 {cart.length > 0 && (
@@ -498,45 +663,81 @@ export function PosClient({
                 <button
                   type="button"
                   onClick={clearCart}
-                  className="cursor-pointer text-xs font-medium text-muted transition hover:text-danger"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-danger hover:bg-danger-soft hover:text-danger"
                 >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 6h18" />
+                    <path d="M8 6V4h8v2" />
+                    <path d="M19 6l-1 14H6L5 6" />
+                    <path d="M10 11v6M14 11v6" />
+                  </svg>
                   Kosongkan
                 </button>
               )}
             </div>
 
+            <div className="flex min-h-0 flex-1 flex-col bg-bg/50 px-4 py-2">
             {cart.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">
-                Keranjang kosong
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+                <span className="grid size-14 place-items-center rounded-2xl bg-surface-2 text-muted">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-6"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="9" cy="20" r="1.5" />
+                    <circle cx="17" cy="20" r="1.5" />
+                    <path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6" />
+                  </svg>
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">Keranjang kosong</p>
+                  <p className="mt-1 text-xs text-muted">
+                    Pilih produk untuk menambahkannya ke keranjang.
+                  </p>
+                </div>
               </div>
             ) : (
-              <ul className="max-h-[42vh] divide-y divide-line overflow-y-auto pr-1">
-                {cart.map((item) => (
+              <ul className="thin-scroll -mr-2 min-h-0 max-h-[42vh] flex-1 divide-y divide-line overflow-y-auto py-1 pr-2 lg:max-h-none">
+                {[...cart].reverse().map((item) => (
                   <li
                     key={item.productId}
-                    className="flex items-start gap-3 py-3"
+                    className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 flex-1 truncate text-sm font-semibold leading-5">
                         {item.name}
                       </p>
-                      <p className="mt-0.5 text-xs text-muted tabular-nums">
-                        {formatRupiah(item.price)} × {item.qty} ={" "}
-                        <span className="font-medium text-fg">
-                          {formatRupiah(item.price * item.qty)}
-                        </span>
-                      </p>
-                      <div className="mt-2 inline-flex items-center rounded-full border border-line bg-surface-2">
+                      <span className="shrink-0 text-sm font-semibold tabular-nums">
+                        {formatRupiah(item.price * item.qty)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <div className="inline-flex shrink-0 items-center rounded-lg border border-line bg-surface-2">
                         <button
                           type="button"
                           aria-label={`Kurangi ${item.name}`}
                           onClick={() => setQty(item.productId, item.qty - 1)}
                           disabled={item.qty <= 1}
-                          className="grid size-7 cursor-pointer place-items-center text-muted transition hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                          className="grid size-7 cursor-pointer place-items-center rounded-l-lg text-muted transition hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           −
                         </button>
-                        <span className="w-7 text-center text-sm font-semibold tabular-nums">
+                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
                           {item.qty}
                         </span>
                         <button
@@ -544,74 +745,78 @@ export function PosClient({
                           aria-label={`Tambah ${item.name}`}
                           onClick={() => setQty(item.productId, item.qty + 1)}
                           disabled={item.qty >= item.stock}
-                          className="grid size-7 cursor-pointer place-items-center text-muted transition hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                          className="grid size-7 cursor-pointer place-items-center rounded-r-lg text-muted transition hover:bg-surface hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           +
                         </button>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Hapus ${item.name}`}
-                      onClick={() => removeItem(item.productId)}
-                      className="cursor-pointer rounded-lg p-1 text-muted transition hover:bg-danger-soft hover:text-danger"
-                    >
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="size-4"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
+                      <span className="min-w-0 flex-1 truncate text-xs text-muted tabular-nums">
+                        × {formatRupiah(item.price)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Hapus ${item.name}`}
+                        onClick={() => removeItem(item.productId)}
+                        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg border border-line bg-surface-2 text-muted transition hover:border-danger hover:bg-danger-soft hover:text-danger"
                       >
-                        <path d="M18 6 6 18M6 6l12 12" />
-                      </svg>
-                    </button>
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="size-4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M18 6 6 18M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-
-            <div className="space-y-1.5 border-t border-line pt-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted">Subtotal</span>
-                <span className="tabular-nums">{formatRupiah(subtotal)}</span>
-              </div>
-              {taxRate > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted">Pajak ({taxRate}%)</span>
-                  <span className="tabular-nums">{formatRupiah(tax)}</span>
-                </div>
-              )}
-              {fee > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted">
-                    {feeLabel(feeConfig.type, feeConfig.value)}
-                  </span>
-                  <span className="tabular-nums">{formatRupiah(fee)}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-sm font-medium text-muted">Total</span>
-                <span className="text-2xl font-bold tabular-nums text-brand">
-                  {formatRupiah(baseTotal)}
-                </span>
-              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={openPayment}
-              disabled={cart.length === 0 || pending}
-              className="w-full cursor-pointer rounded-xl bg-brand px-4 py-3.5 text-sm font-bold text-brand-fg shadow-sm transition hover:bg-brand-hover hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {pending
-                ? "Memproses..."
-                : cart.length === 0
-                  ? "Bayar"
-                  : `Bayar - ${formatRupiah(baseTotal)}`}
-            </button>
+            {cart.length > 0 && (
+              <div className="shrink-0 space-y-3 border-t border-line bg-surface px-4 py-4">
+                <div className="space-y-1.5 text-[13px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted">Subtotal</span>
+                    <span className="tabular-nums">{formatRupiah(subtotal)}</span>
+                  </div>
+                  {taxRate > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">Pajak ({taxRate}%)</span>
+                      <span className="tabular-nums">{formatRupiah(tax)}</span>
+                    </div>
+                  )}
+                  {fee > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">
+                        {feeLabel(feeConfig.type, feeConfig.value)}
+                      </span>
+                      <span className="tabular-nums">{formatRupiah(fee)}</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center justify-between border-t border-line pt-3">
+                  <span className="text-sm font-medium text-muted">Total</span>
+                  <span className="text-2xl font-bold tabular-nums text-brand">
+                    {formatRupiah(baseTotal)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={openPayment}
+                  disabled={cart.length === 0 || pending}
+                  className="w-full shrink-0 cursor-pointer rounded-xl bg-brand px-4 py-3.5 text-sm font-bold text-brand-fg shadow-sm transition hover:bg-brand-hover hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {pending ? "Memproses..." : "Pilih Metode Pembayaran"}
+                </button>
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -630,11 +835,7 @@ export function PosClient({
             <h2 id="payment-modal-title" className="text-lg font-semibold">
               Pembayaran
             </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Pilih metode pembayaran untuk menyelesaikan transaksi.
-            </p>
-
-            <div className="mt-5 space-y-1.5 rounded-2xl border border-line bg-bg p-4 text-sm">
+            <div className="mt-4 space-y-1.5 rounded-2xl border border-line bg-bg p-4 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-muted">Subtotal</span>
                 <span className="tabular-nums">{formatRupiah(subtotal)}</span>
@@ -663,7 +864,7 @@ export function PosClient({
 
             <div className="mt-5">
               <p className="mb-2 text-xs font-medium text-muted">
-                Metode pembayaran
+                Metode Pembayaran
               </p>
               {activeMethods.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
@@ -711,7 +912,7 @@ export function PosClient({
                   className="block text-xs font-medium text-muted"
                   htmlFor="paid"
                 >
-                  Uang diterima
+                  Uang Diterima
                 </label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-muted">
@@ -742,7 +943,7 @@ export function PosClient({
                     disabled={total <= 0}
                     className="cursor-pointer rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Uang pas
+                    Uang Pas
                   </button>
                   {[50000, 100000].map((amount) => (
                     <button
@@ -865,6 +1066,52 @@ export function PosClient({
           </div>
         </div>
       )}
+
+      <Modal
+        open={expiredProduct !== null}
+        onClose={() => setExpiredProduct(null)}
+        title="Produk Kedaluwarsa"
+        size="sm"
+        footer={
+          <button
+            type="button"
+            onClick={() => setExpiredProduct(null)}
+            className="cursor-pointer rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg transition hover:bg-brand-hover"
+          >
+            Mengerti
+          </button>
+        }
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-danger-soft text-danger">
+            <svg
+              viewBox="0 0 24 24"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 9v4M12 17h.01" />
+              <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+            </svg>
+          </span>
+          <div className="min-w-0 space-y-1.5 text-sm">
+            <p className="font-semibold">{expiredProduct?.name}</p>
+            <p className="text-muted">
+              Produk ini sudah kedaluwarsa sejak{" "}
+              <span className="font-medium text-danger">
+                {expiredProduct?.expiredAt
+                  ? formatDate(expiredProduct.expiredAt)
+                  : "-"}
+              </span>
+              . Produk tidak dapat ditambahkan ke keranjang.
+            </p>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

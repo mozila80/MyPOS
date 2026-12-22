@@ -8,7 +8,11 @@ import {
   renameCategory,
 } from "@/actions/categories";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/ui/modal";
+import { Pagination } from "@/components/ui/pagination";
 import type { Category, CategoryInput } from "@/lib/types";
+
+const PAGE_SIZE = 10;
 
 export function CategoriesClient({ categories }: { categories: Category[] }) {
   const router = useRouter();
@@ -20,12 +24,23 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [pending, startTransition] = useTransition();
 
   const q = query.trim().toLowerCase();
   const visibleCategories = categories.filter(
     (category) => !q || category.name.toLowerCase().includes(q),
   );
+  const totalPages = Math.max(
+    1,
+    Math.ceil(visibleCategories.length / PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, totalPages);
+  const pagedCategories = visibleCategories.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
 
   function openCreate() {
     setEditing(null);
@@ -92,11 +107,8 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Kategori</h1>
-          <p className="mt-1 text-sm text-muted">Kelola kategori barang</p>
-        </div>
+      <div className="page-header">
+        <h1 className="page-title">Kategori</h1>
         <button
           type="button"
           onClick={openCreate}
@@ -133,7 +145,10 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Cari Kategori"
             className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-muted focus:border-brand"
           />
@@ -154,6 +169,7 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
           </p>
         </div>
       ) : (
+        <>
         <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
@@ -167,7 +183,7 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
                 </tr>
               </thead>
               <tbody>
-                {visibleCategories.map((category) => (
+                {pagedCategories.map((category) => (
                   <tr key={category.id} className="border-t border-line">
                     <td className="px-4 py-3 font-medium">{category.name}</td>
                     <td className="px-4 py-3 text-right tabular-nums">
@@ -198,75 +214,78 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
             </table>
           </div>
         </div>
+        <Pagination
+          page={currentPage}
+          pageSize={PAGE_SIZE}
+          total={visibleCategories.length}
+          itemLabel="kategori"
+          onPageChange={setPage}
+        />
+        </>
       )}
 
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="category-modal-title"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
+      <Modal
+        open={open}
+        onClose={closeModal}
+        title={editing ? "Edit Kategori" : "Tambah Kategori"}
+        size="md"
+        pending={pending}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeModal}
+              disabled={pending}
+              className="cursor-pointer rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="category-form"
+              disabled={pending}
+              className="min-w-24 cursor-pointer rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg shadow-sm transition hover:bg-brand-hover hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pending ? "Menyimpan..." : "Simpan"}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="category-form"
+          onSubmit={handleSubmit}
+          className="space-y-4"
         >
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-xl"
-          >
-            <h2 id="category-modal-title" className="text-lg font-semibold">
-              {editing ? "Edit kategori" : "Tambah Kategori"}
-            </h2>
-
-            <label className="mt-5 block">
-              <span className="mb-1.5 block text-sm font-medium">
-                Nama Kategori
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">
+              Nama Kategori
+            </span>
+            <input
+              required
+              maxLength={60}
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Masukkan Nama Kategori"
+              className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+            {editing && (
+              <span className="mt-1.5 block text-xs text-muted">
+                Nama baru juga dipakai oleh semua produk di kategori ini.
               </span>
-              <input
-                required
-                maxLength={60}
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Masukkan Nama Kategori"
-                className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
-              />
-              {editing && (
-                <span className="mt-1.5 block text-xs text-muted">
-                  Nama baru juga dipakai oleh semua produk di kategori ini.
-                </span>
-              )}
-            </label>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
-              >
-                {error}
-              </p>
             )}
+          </label>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={pending}
-                className="cursor-pointer rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={pending}
-                className="cursor-pointer rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {pending ? "Menyimpan..." : "Simpan"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            >
+              {error}
+            </p>
+          )}
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={deleting !== null}

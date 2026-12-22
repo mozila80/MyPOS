@@ -12,7 +12,13 @@ function createPool() {
     password: process.env.DB_PASSWORD ?? "",
     database: process.env.DB_NAME ?? "pos_db",
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit: Number(process.env.DB_POOL_SIZE ?? 10),
+    maxIdle: Number(process.env.DB_POOL_SIZE ?? 10),
+    idleTimeout: 60000,
+    queueLimit: 0,
+    connectTimeout: 10000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     decimalNumbers: true,
     // MySQL 8 memakai caching_sha2_password; tanpa TLS, kunci publik RSA
     // server perlu diambil agar login user bisa diverifikasi.

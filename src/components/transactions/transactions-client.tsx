@@ -3,9 +3,12 @@
 import { useEffect, useState, useTransition } from "react";
 import { fetchSaleDetail } from "@/actions/sales";
 import { ReceiptView } from "@/components/receipt/receipt-view";
+import { Pagination } from "@/components/ui/pagination";
 import { feeLabel, paymentLabel } from "@/lib/fees";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { SaleDetail, SaleSummary, SiteSettings } from "@/lib/types";
+
+const PAGE_SIZE = 10;
 
 export function TransactionsClient({
   sales,
@@ -21,6 +24,7 @@ export function TransactionsClient({
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
   const [pending, startTransition] = useTransition();
 
   const q = query.trim().toLowerCase();
@@ -38,11 +42,20 @@ export function TransactionsClient({
     if (!q) return true;
     return sale.invoice_no.toLowerCase().includes(q);
   });
+  const totalPages = Math.max(1, Math.ceil(visibleSales.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedSales = visibleSales.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
 
   useEffect(() => {
     if (!detail) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closeDetail();
+      if (e.key === "Escape" && !pending) {
+        setDetail(null);
+        setDetailError(null);
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -71,11 +84,8 @@ export function TransactionsClient({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Transaksi</h1>
-        <p className="mt-1 text-sm text-muted">
-          Riwayat penjualan
-        </p>
+      <div className="page-header">
+        <h1 className="page-title">Transaksi</h1>
       </div>
 
       {detailError && (
@@ -106,7 +116,10 @@ export function TransactionsClient({
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
               placeholder="Cari Resi"
               className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-4 text-sm outline-none transition placeholder:text-muted focus:border-brand"
             />
@@ -115,7 +128,10 @@ export function TransactionsClient({
             <span className="sr-only">Filter kasir</span>
             <select
               value={cashierFilter}
-              onChange={(e) => setCashierFilter(e.target.value)}
+              onChange={(e) => {
+                setCashierFilter(e.target.value);
+                setPage(1);
+              }}
               aria-label="Filter kasir"
               className="w-full cursor-pointer rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm outline-none transition focus:border-brand"
             >
@@ -141,6 +157,7 @@ export function TransactionsClient({
           </p>
         </div>
       ) : (
+        <>
         <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-sm">
@@ -156,7 +173,7 @@ export function TransactionsClient({
                 </tr>
               </thead>
               <tbody>
-                {visibleSales.map((sale) => (
+                {pagedSales.map((sale) => (
                   <tr key={sale.id} className="border-t border-line">
                     <td className="px-4 py-3 font-mono text-xs font-medium">
                       {sale.invoice_no}
@@ -196,6 +213,14 @@ export function TransactionsClient({
             </table>
           </div>
         </div>
+        <Pagination
+          page={currentPage}
+          pageSize={PAGE_SIZE}
+          total={visibleSales.length}
+          itemLabel="transaksi"
+          onPageChange={setPage}
+        />
+        </>
       )}
 
       {detail && (

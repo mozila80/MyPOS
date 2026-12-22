@@ -1,4 +1,5 @@
 import type { RowDataPacket } from "mysql2";
+import { cache } from "react";
 import { pool } from "./db";
 import { normalizeFeeType, sanitizeFeeValue } from "./fees";
 import { normalizeReceiptOrder } from "./receipt";
@@ -87,7 +88,7 @@ type PaymentMethodRow = RowDataPacket & {
   sort_order: number | string;
 };
 
-export async function getPaymentMethods(): Promise<PaymentMethod[]> {
+const getPaymentMethods = cache(async function getPaymentMethods(): Promise<PaymentMethod[]> {
   try {
     const [rows] = await pool.query<PaymentMethodRow[]>(
       `SELECT id, code, name, fee_type, fee_value, is_cash, is_active, sort_order
@@ -107,19 +108,21 @@ export async function getPaymentMethods(): Promise<PaymentMethod[]> {
     console.error("getPaymentMethods failed:", err);
     return DEFAULT_SETTINGS.paymentMethods;
   }
-}
+});
 
 export async function getProducts(): Promise<Product[]> {
   const [rows] = await pool.query<ProductRow[]>(
-    "SELECT id, sku, name, category, price, stock, updated_at FROM products ORDER BY category, name",
+    "SELECT id, sku, name, category, cost_price, price, stock, DATE_FORMAT(expired_at, '%Y-%m-%d') AS expired_at, updated_at FROM products ORDER BY category, name",
   );
   return rows.map((r) => ({
     id: Number(r.id),
     sku: r.sku ?? "",
     name: r.name,
     category: r.category,
+    costPrice: Number(r.cost_price),
     price: Number(r.price),
     stock: Number(r.stock),
+    expiredAt: r.expired_at ?? null,
     updatedAt: new Date(r.updated_at),
   }));
 }
@@ -149,7 +152,9 @@ export async function getCategories(): Promise<Category[]> {
   }));
 }
 
-export async function getSettings(): Promise<SiteSettings> {
+// Dibungkus cache() agar layout, metadata, dan halaman memakai hasil
+// query yang sama dalam satu request (tidak query berulang).
+export const getSettings = cache(async function getSettings(): Promise<SiteSettings> {
   try {
     const [rows, paymentMethods] = await Promise.all([
       pool.query<SettingsRow[]>(
@@ -196,7 +201,7 @@ export async function getSettings(): Promise<SiteSettings> {
     console.error("getSettings failed:", err);
     return DEFAULT_SETTINGS;
   }
-}
+});
 
 export async function getBrandingImage(
   kind: "favicon" | "icon",
@@ -225,6 +230,17 @@ export async function getUserName(username: string): Promise<string | null> {
   );
   const name = rows[0]?.name;
   return typeof name === "string" && name ? name : null;
+}
+
+export async function getUserIdByUsername(
+  username: string,
+): Promise<number | null> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT id FROM users WHERE username = ? LIMIT 1",
+    [username],
+  );
+  const id = Number(rows[0]?.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 export async function getSales(): Promise<SaleSummary[]> {

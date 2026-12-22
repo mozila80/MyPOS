@@ -4,7 +4,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
 
 ## Fitur
 
-- **Kasir** (`/`): cari & filter produk, keranjang, pembayaran Tunai/QRIS/Kartu Debit, hitung pajak dan kembalian, struk, dan ringkasan hari ini.
+- **Kasir** (`/`): cari & filter produk, keranjang (tersimpan walau pindah halaman), pembayaran Tunai/QRIS/Kartu Debit, hitung pajak dan kembalian, struk, dan ringkasan hari ini. Tombol **Buka Display** membuka layar pelanggan untuk kasir yang sedang login.
 - **Produk** (`/products`): tambah, edit, hapus produk; atur harga, stok, dan kategori (pilih dari daftar kategori).
 - **Kategori** (`/categories`): tambah, ubah nama, dan hapus kategori barang. Ganti nama kategori ikut memperbarui kategori semua produknya. Kategori yang masih dipakai produk atau kategori `Umum` tidak bisa dihapus.
 - **Laporan** (`/reports`): ringkasan periode (jumlah transaksi, omzet, pajak, item terjual), penjualan per hari, dan produk terlaris. Pilih rentang tanggal bebas atau tombol cepat Hari ini / 7 hari terakhir / Bulan ini.
@@ -13,6 +13,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
 - **Pengguna** (`/users`, khusus Administrator): kelola akun dengan level **Administrator** dan **Kasir**. Administrator bisa membuka semua menu. Kasir hanya bisa membuka Kasir dan Transaksi. User contoh `admin`/`admin123` dan `kasir`/`kasir123` dibuat dari `db/schema.sql`. Ganti password atau hapus akun contoh setelah login. Nama kasir yang login ikut tersimpan di transaksi dan tampil di resi.
 - **Login**: semua halaman dan aksi dilindungi login (akun dari tabel `users`). Tombol **Keluar** ada di kanan atas.
 - **Tema**: terang, gelap, atau ikut sistem (tombol di kanan atas).
+- **Display pelanggan** (`/display?cashier=<username>`): setiap kasir punya layar sendiri. Status disimpan per kasir di tabel `display_state` (`cashier_id`). Buka lewat tombol **Buka Display** di halaman Kasir, lalu tampilkan di layar/monitor kedua.
 - Stok berkurang otomatis dan dicek di dalam transaksi database, jadi dua kasir tidak bisa menjual stok yang sama.
 
 ## Menjalankan
@@ -38,7 +39,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
    mysql -u root -p pos_db < db/schema.sql
    ```
 
-   `db/schema.sql` membuat tabel `products`, `sales`, `sale_items`, `categories`, `settings`, `users`, mengisi pengaturan toko, 10 produk contoh, kategori, dan user contoh `admin`/`admin123` serta `kasir`/`kasir123`. Aman diimpor ulang: tabel dan data contoh dilewati bila sudah ada. File ini hanya untuk database baru; database dari versi lama perlu disesuaikan kolomnya secara manual.
+   `db/schema.sql` membuat semua tabel lengkap (`products` dengan harga beli dan tanggal kadaluarsa, `sales`, `sale_items`, `categories`, `settings`, `users`, `display_state`, `payment_methods`), mengisi pengaturan toko, 48 produk contoh (sebagian sudah kedaluwarsa untuk uji peringatan kasir), kategori, dan user contoh `admin`/`admin123` serta `kasir`/`kasir123`. Aman diimpor ulang: tabel dan data contoh dilewati bila sudah ada. File ini untuk database baru; database dari versi lama perlu disesuaikan kolomnya secara manual.
 
 4. Jalankan aplikasi:
 
@@ -62,7 +63,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
 db/
   schema.sql              skema tabel, data awal, dan user contoh MySQL
 public/
-    ads/                    gambar slider iklan (ads1.png, ads2.png, ads3.png)
+    ads/                    gambar slider iklan (ads.png, ads1.png, ads2.png)
   assets/                 favicon, logo, dan aset statis lain
 src/
   proxy.ts                arahkan ke /login bila belum masuk
@@ -72,7 +73,8 @@ src/
     login/                halaman login
     products/             halaman produk
     categories/           halaman kategori
-    transactions/         riwayat dan detail transaksi
+    transactions/         riwayat transaksi (detail lewat modal)
+    display/              layar pelanggan per kasir
     reports/              laporan penjualan
     settings/             halaman pengaturan website
     users/                halaman pengguna (khusus admin)
@@ -80,9 +82,10 @@ src/
     api/branding/[kind]/  penyaji gambar favicon/ikon
   actions/                server action per fitur
     sales.ts              checkout penjualan
-    products.ts           CRUD produk
+    products.ts           CRUD produk (harga beli, harga jual, kadaluarsa)
     categories.ts         CRUD kategori
     settings.ts           simpan pengaturan website
+    users.ts              CRUD pengguna
     components/             UI per fitur
     layout/               navbar, tema terang/gelap
     pos/                  layar kasir
@@ -92,7 +95,7 @@ src/
     settings/             form pengaturan
     ui/                   komponen bersama (modal, dialog)
     receipt/              tampilan struk
-  lib/                    logika bersama
+  lib/                    logika bersama
     db.ts                 koneksi pool MySQL (mysql2)
     queries.ts            query baca untuk halaman
     types.ts              tipe data bersama

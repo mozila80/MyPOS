@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { createUser, deleteUser, updateUser } from "@/actions/users";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/ui/modal";
 import {
   ROLE_LABELS,
   type User,
@@ -96,13 +97,8 @@ export function UsersClient({ users }: { users: User[] }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Pengguna</h1>
-          <p className="mt-1 text-sm text-muted">
-            Kelola akun Administrator dan Kasir.
-          </p>
-        </div>
+      <div className="page-header">
+        <h1 className="page-title">Pengguna</h1>
         <button
           type="button"
           onClick={openCreate}
@@ -176,117 +172,102 @@ export function UsersClient({ users }: { users: User[] }) {
         </div>
       )}
 
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="user-modal-title"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-        >
-          <form
-            onSubmit={handleSubmit}
-            className="w-full max-w-md rounded-3xl border border-line bg-surface p-6 shadow-xl"
-          >
-            <h2 id="user-modal-title" className="text-lg font-semibold">
-              {editing ? "Edit Pengguna" : "Tambah Pengguna"}
-            </h2>
+      <Modal
+        open={open}
+        onClose={closeModal}
+        title={editing ? "Edit Pengguna" : "Tambah Pengguna"}
+        size="md"
+        pending={pending}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeModal}
+              disabled={pending}
+              className="cursor-pointer rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              form="user-form"
+              disabled={pending}
+              className="min-w-24 cursor-pointer rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg shadow-sm transition hover:bg-brand-hover hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pending ? "Menyimpan..." : "Simpan"}
+            </button>
+          </>
+        }
+      >
+        <form id="user-form" onSubmit={handleSubmit} className="space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">Nama</span>
+            <input
+              required
+              maxLength={120}
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Masukkan Nama"
+              className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </label>
 
-            <div className="mt-5 space-y-4">
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Nama</span>
-                <input
-                  required
-                  maxLength={120}
-                  autoFocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Masukkan Nama"
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
-                />
-              </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">Username</span>
+            <input
+              required
+              minLength={3}
+              maxLength={60}
+              autoComplete="off"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Masukkan Username"
+              className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">
-                  Username
-                </span>
-                <input
-                  required
-                  minLength={3}
-                  maxLength={60}
-                  autoComplete="off"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Masukkan Username"
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
-                />
-              </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">Level</span>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+              className="w-full cursor-pointer rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20"
+            >
+              <option value="kasir">Kasir</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">Level</span>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition focus:border-brand"
-                >
-                  <option value="kasir">Kasir</option>
-                  <option value="admin">Administrator</option>
-                </select>
-              </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">Password</span>
+            <input
+              type="password"
+              required={!editing}
+              minLength={editing ? undefined : 6}
+              maxLength={200}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={
+                editing
+                  ? "Masukkan Password Baru"
+                  : "Masukkan Password (min. 6 karakter)"
+              }
+              className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+          </label>
 
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-medium">
-                  Password
-                </span>
-                <input
-                  type="password"
-                  required={!editing}
-                  minLength={editing ? undefined : 6}
-                  maxLength={200}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={
-                    editing
-                      ? "Masukkan Password Baru"
-                      : "Masukkan Password (min. 6 karakter)"
-                  }
-                  className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand"
-                />
-              </label>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
-              >
-                {error}
-              </p>
-            )}
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={pending}
-                className="cursor-pointer rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={pending}
-                className="cursor-pointer rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-brand-fg transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {pending ? "Menyimpan..." : "Simpan"}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            >
+              {error}
+            </p>
+          )}
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={deleting !== null}

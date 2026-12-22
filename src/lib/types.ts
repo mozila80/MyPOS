@@ -5,8 +5,10 @@ export type Product = {
   sku: string;
   name: string;
   category: string;
+  costPrice: number;
   price: number;
   stock: number;
+  expiredAt: string | null;
   updatedAt: Date;
 };
 
@@ -137,8 +139,10 @@ export type ProductInput = {
   sku: string;
   name: string;
   category: string;
+  costPrice: number;
   price: number;
   stock: number;
+  expiredAt: string | null;
 };
 
 export type CategoryInput = {

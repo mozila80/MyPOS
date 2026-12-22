@@ -7,11 +7,6 @@ export async function getSession() {
   return verifySessionToken(token);
 }
 
-export async function isAdmin() {
-  const session = await getSession();
-  return session?.r === "admin";
-}
-
 export async function requireAdminPage() {
   const session = await getSession();
   if (!session) redirect("/login");

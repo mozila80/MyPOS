@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { updateSettings } from "@/actions/settings";
 import { brandingUrl } from "@/lib/branding";
 import {
@@ -95,7 +95,9 @@ export function SettingsClient({
   const [pending, startTransition] = useTransition();
 
   // Sinkronkan daftar metode (termasuk id baru) setelah pengaturan disimpan.
-  useEffect(() => {
+  const [prevMethods, setPrevMethods] = useState(settings.paymentMethods);
+  if (settings.paymentMethods !== prevMethods) {
+    setPrevMethods(settings.paymentMethods);
     setPaymentMethods(
       settings.paymentMethods.map((m) => ({
         id: m.id,
@@ -106,7 +108,7 @@ export function SettingsClient({
         isActive: m.isActive,
       })),
     );
-  }, [settings.paymentMethods]);
+  }
 
   const faviconPreview = faviconPick
     ? faviconPick.dataUrl
@@ -347,16 +349,8 @@ export function SettingsClient({
   return (
     <div className="space-y-6">
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Pengaturan
-            </h1>
-            <p className="mt-1 text-sm text-muted">
-              Atur identitas toko, metode pembayaran, dan tampilan resi. Pilih
-              tab untuk berpindah bagian.
-            </p>
-          </div>
+        <div className="page-header flex-col sm:flex-row">
+          <h1 className="page-title">Pengaturan</h1>
 
           <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
             <button
@@ -1011,18 +1005,14 @@ export function SettingsClient({
           onClose={() => setMethodToDelete(null)}
           title="Hapus metode pembayaran"
           size="md"
-        >
-            <p className="mt-2 text-sm text-muted">
-              Hapus metode &ldquo;{paymentMethods[methodToDelete]?.name ||
-                "tanpa nama"}
-              &rdquo;? Tindakan ini tidak bisa dibatalkan.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
+          pending={pending}
+          footer={
+            <>
               <button
                 type="button"
                 onClick={() => setMethodToDelete(null)}
                 disabled={pending}
-                className="cursor-pointer rounded-xl border border-line px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Batal
               </button>
@@ -1034,11 +1024,18 @@ export function SettingsClient({
                   setMethodToDelete(null);
                 }}
                 disabled={pending}
-                className="cursor-pointer rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-danger-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Hapus
               </button>
-            </div>
+            </>
+          }
+        >
+          <p className="text-sm text-muted">
+            Hapus metode &ldquo;{paymentMethods[methodToDelete]?.name ||
+              "tanpa nama"}
+            &rdquo;? Tindakan ini tidak bisa dibatalkan.
+          </p>
         </Modal>
       )}
     </div>

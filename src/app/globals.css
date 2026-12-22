@@ -14,6 +14,7 @@
   --brand-fg: #ffffff;
   --brand-soft: #ecfdf5;
   --danger: #dc2626;
+  --danger-fg: #ffffff;
   --danger-soft: #fef2f2;
   --warn: #b45309;
   --warn-soft: #fffbeb;
@@ -21,20 +22,21 @@
 }
 
 .dark {
-  --bg: #111827;
-  --surface: #1f2937;
-  --surface-2: #374151;
-  --fg: #f9fafb;
-  --muted: #9ca3af;
-  --line: #374151;
+  --bg: #0b1220;
+  --surface: #151e2e;
+  --surface-2: #223047;
+  --fg: #f3f6fb;
+  --muted: #9aa8bd;
+  --line: #334155;
   --brand: #34d399;
   --brand-hover: #6ee7b7;
   --brand-fg: #052e22;
-  --brand-soft: #0e2a22;
+  --brand-soft: #103128;
   --danger: #f87171;
-  --danger-soft: #2a1416;
+  --danger-fg: #2b0a0a;
+  --danger-soft: #35191c;
   --warn: #fbbf24;
-  --warn-soft: #2a2110;
+  --warn-soft: #33270f;
   color-scheme: dark;
 }
 
@@ -50,6 +52,7 @@
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
   --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
   --color-danger-soft: var(--danger-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
@@ -60,6 +63,46 @@
 body {
   background: var(--bg);
   color: var(--fg);
+}
+
+@layer components {
+  /* Header halaman: judul di kiri, aksi di kanan, sejajar tengah. */
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .page-title {
+    font-size: 1.5rem;
+    line-height: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+}
+
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 9999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
 }
 
 ::selection {

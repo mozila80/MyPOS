@@ -198,23 +198,34 @@ export async function createSale(
       saleId,
     ]);
 
-    for (const line of lines) {
+    if (lines.length > 0) {
+      // Satu INSERT untuk semua item dan satu UPDATE untuk semua stok.
+      const itemPlaceholders = lines
+        .map(() => "(?, ?, ?, ?, ?, ?)")
+        .join(", ");
       await conn.execute(
         `INSERT INTO sale_items (sale_id, product_id, product_name, price, qty, line_total)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
+         VALUES ${itemPlaceholders}`,
+        lines.flatMap((line) => [
           saleId,
           line.productId,
           line.name,
           line.price,
           line.qty,
           line.lineTotal,
+        ]),
+      );
+      const caseSql = lines.map(() => "WHEN ? THEN ?").join(" ");
+      const idPlaceholders = lines.map(() => "?").join(", ");
+      await conn.execute(
+        `UPDATE products
+         SET stock = stock - CASE id ${caseSql} END
+         WHERE id IN (${idPlaceholders})`,
+        [
+          ...lines.flatMap((line) => [line.productId, line.qty]),
+          ...lines.map((line) => line.productId),
         ],
       );
-      await conn.execute("UPDATE products SET stock = stock - ? WHERE id = ?", [
-        line.qty,
-        line.productId,
-      ]);
     }
 
     await conn.commit();

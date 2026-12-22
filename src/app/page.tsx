@@ -27,6 +27,7 @@ export default async function Page() {
       settings={settings}
       iconUrl={settings.hasIcon ? brandingUrl("icon", settings) : null}
       cashierName={cashierName}
+      cashierUsername={session?.u ?? ""}
     />
   );
 }

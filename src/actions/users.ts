@@ -133,7 +133,7 @@ export async function updateUser(
       if (existing.username === session?.u) {
         const [displayRows] = await pool.query<
           (RowDataPacket & { payload: string })[]
-        >("SELECT payload FROM display_state WHERE id = 1");
+        >("SELECT payload FROM display_state WHERE cashier_id = ?", [userId]);
         if (displayRows[0]?.payload) {
           try {
             const payload = JSON.parse(displayRows[0].payload) as Record<
@@ -143,8 +143,8 @@ export async function updateUser(
             if (payload.cashierName === existing.name) {
               payload.cashierName = name;
               await pool.execute(
-                "UPDATE display_state SET payload = ? WHERE id = 1",
-                [JSON.stringify(payload)],
+                "UPDATE display_state SET payload = ? WHERE cashier_id = ?",
+                [JSON.stringify(payload), userId],
               );
             }
           } catch {

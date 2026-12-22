@@ -52,7 +52,7 @@ export function ConfirmDialog({
           onClick={onConfirm}
           disabled={pending}
           autoFocus
-          className="cursor-pointer rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="cursor-pointer rounded-xl bg-danger px-4 py-2.5 text-sm font-semibold text-danger-fg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {pending ? "Menghapus..." : confirmLabel}
         </button>
