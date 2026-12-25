@@ -320,3 +320,9 @@ export type SalesReport = {
   days: ReportDay[];
   products: ReportProduct[];
 };
+
+export type AnnualReport = {
+  summary: ReportSummary;
+  months: ReportMonth[];
+  products: ReportProduct[];
+};

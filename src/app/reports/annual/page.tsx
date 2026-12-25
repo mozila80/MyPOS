@@ -3,7 +3,7 @@ import { AnnualReportContent } from "@/components/reports/annual-report-content"
 import { PrintButton, PrintOnLoad } from "@/components/reports/print-button";
 import { requireAdminPage } from "@/lib/auth";
 import { MONTH_NAMES, todayJakarta } from "@/lib/format";
-import { getMonthlyReport, getReport, getSettings } from "@/lib/queries";
+import { getAnnualReport, getSettings } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -20,13 +20,11 @@ export default async function AnnualReportPage(
     parsedYear && parsedYear >= 2000 && parsedYear <= 2100
       ? parsedYear
       : Number(todayJakarta().slice(0, 4));
-  const [report, monthly, settings] = await Promise.all([
-    getReport(`${year}-01-01`, `${year}-12-31`),
-    getMonthlyReport(`${year}-01-01`, `${year}-12-31`),
+  const [annual, settings] = await Promise.all([
+    getAnnualReport(year),
     getSettings(),
   ]);
-  const { summary, products } = report;
-  const months = monthly.map((row) => ({
+  const months = annual.months.map((row) => ({
     ...row,
     name: MONTH_NAMES[row.month - 1],
   }));
@@ -50,9 +48,9 @@ export default async function AnnualReportPage(
       <AnnualReportContent
         year={year}
         storeName={settings.name}
-        summary={summary}
+        summary={annual.summary}
         months={months}
-        products={products}
+        products={annual.products}
       />
     </div>
   );

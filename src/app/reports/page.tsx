@@ -3,11 +3,7 @@ import { AnnualReportDialog } from "@/components/reports/annual-report-dialog";
 import { ReportDateForm } from "@/components/reports/report-date-form";
 import { requireAdminPage } from "@/lib/auth";
 import { formatDate, formatRupiah, MONTH_NAMES } from "@/lib/format";
-import {
-  getMonthlyReport,
-  getReport,
-  getSalesYears,
-} from "@/lib/queries";
+import { getAnnualReport, getReport, getSalesYears } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -48,27 +44,20 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
   }
 
   const year = Number(today.slice(0, 4));
-  const [report, availableYears] = await Promise.all([
+  const [report, availableYears, annual] = await Promise.all([
     getReport(from, to),
     getSalesYears(year),
+    getAnnualReport(year),
   ]);
-  const annualReports = await Promise.all(
-    availableYears.map(async (y) => {
-      const [annual, monthly] = await Promise.all([
-        getReport(`${y}-01-01`, `${y}-12-31`),
-        getMonthlyReport(`${y}-01-01`, `${y}-12-31`),
-      ]);
-      return {
-        year: y,
-        summary: annual.summary,
-        products: annual.products,
-        months: monthly.map((row) => ({
-          ...row,
-          name: MONTH_NAMES[row.month - 1],
-        })),
-      };
-    }),
-  );
+  const initialAnnual = {
+    year,
+    summary: annual.summary,
+    months: annual.months.map((row) => ({
+      ...row,
+      name: MONTH_NAMES[row.month - 1],
+    })),
+    products: annual.products,
+  };
   const { summary, days, products } = report;
 
   const presets = [
@@ -90,7 +79,11 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
     <div className="space-y-6">
       <div className="page-header">
         <h1 className="page-title">Laporan</h1>
-        <AnnualReportDialog currentYear={year} reports={annualReports} />
+        <AnnualReportDialog
+          currentYear={year}
+          initialReport={initialAnnual}
+          availableYears={availableYears}
+        />
       </div>
 
       <div className="rounded-2xl border border-line bg-surface p-4 sm:p-5">

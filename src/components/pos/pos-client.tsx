@@ -30,6 +30,25 @@ type Receipt = {
 
 const CART_STORAGE_KEY = "mypos:cart";
 
+const dateLabelFormat = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Jakarta",
+});
+const timeLabelFormat = new Intl.DateTimeFormat("id-ID", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+  timeZone: "Asia/Jakarta",
+});
+
+function formatClock(date: Date) {
+  return `${dateLabelFormat.format(date)} ${timeLabelFormat.format(date).replace(/\./g, ":")}`;
+}
+
 function isExpired(product: Product) {
   return product.expiredAt !== null && product.expiredAt < todayJakarta();
 }
@@ -57,6 +76,19 @@ function playAddToCartBeep() {
   } catch {
     // Abaikan bila browser tidak mengizinkan audio otomatis.
   }
+}
+
+function StatCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface px-4 py-2.5 shadow-sm transition hover:border-brand/50">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+        {label}
+      </p>
+      <p className="truncate text-lg font-bold leading-tight tabular-nums">
+        {value}
+      </p>
+    </div>
+  );
 }
 
 export function PosClient({
@@ -89,7 +121,15 @@ export function PosClient({
   const [expiredProduct, setExpiredProduct] = useState<Product | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [clock, setClock] = useState("");
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    const tick = () => setClock(formatClock(new Date()));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (receipt) playSuccessSound();
@@ -462,38 +502,56 @@ export function PosClient({
       ref={rootRef}
       className="flex flex-col gap-4 lg:h-[calc(100dvh-7rem)] lg:gap-5 lg:overflow-hidden"
     >
-      <div className="page-header shrink-0">
-        <h1 className="page-title">Kasir</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          {cashierUsername && (
-            <a
-              href={`/display?cashier=${encodeURIComponent(cashierUsername)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-medium text-muted shadow-sm transition hover:border-brand hover:text-brand"
-            >
-              Buka Display
-            </a>
+      <div className="page-header shrink-0 lg:gap-6">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">Kasir</h1>
+            {cashierUsername && (
+              <a
+                href={`/display?cashier=${encodeURIComponent(cashierUsername)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium text-muted shadow-sm transition hover:border-brand hover:text-brand"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+                Buka Display
+              </a>
+            )}
+          </div>
+          {clock && (
+            <p className="text-xs text-muted tabular-nums sm:text-sm">
+              {clock}
+            </p>
           )}
-          <div className="flex items-stretch divide-x divide-line rounded-xl border border-line bg-surface shadow-sm">
-            <div className="px-4 py-2">
-              <p className="text-[11px] text-muted">Transaksi hari ini</p>
-              <p className="text-lg font-bold leading-tight tabular-nums">
-                {stats.count}
-              </p>
-            </div>
-            <div className="px-4 py-2">
-              <p className="text-[11px] text-muted">Omzet hari ini</p>
-              <p className="text-lg font-bold leading-tight tabular-nums">
-                {formatRupiah(stats.total)}
-              </p>
-            </div>
+        </div>
+        <div className="flex w-full flex-col items-end lg:w-[380px]">
+          <div className="grid w-full grid-cols-2 gap-3">
+            <StatCard
+              label="Transaksi hari ini"
+              value={String(stats.count)}
+            />
+            <StatCard
+              label="Omzet hari ini"
+              value={formatRupiah(stats.total)}
+            />
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:gap-6">
-        <section className="flex min-w-0 flex-col gap-3 lg:flex-1">
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:flex-row lg:gap-6">
+        <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <label className="relative w-full sm:w-64">
               <span className="sr-only">Cari produk</span>
@@ -552,7 +610,7 @@ export function PosClient({
             <>
             <div
               ref={gridRef}
-              className="thin-scroll grid grid-cols-2 content-start gap-3 sm:grid-cols-3 lg:grid-cols-4"
+              className="thin-scroll grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4"
             >
               {paged.map((product) => {
                 const qty = inCart(product.id);
@@ -650,7 +708,7 @@ export function PosClient({
 
         <aside className="min-h-0 lg:relative lg:w-[380px] lg:shrink-0">
           <div className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-md lg:absolute lg:inset-0">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-3">
+            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
               <h2 className="text-base font-semibold">
                 Keranjang{" "}
                 {cart.length > 0 && (

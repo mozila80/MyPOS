@@ -41,7 +41,6 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
     currentPage * PAGE_SIZE,
   );
 
-
   function openCreate() {
     setEditing(null);
     setName("");
@@ -170,57 +169,57 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
         </div>
       ) : (
         <>
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[480px] text-sm">
-              <thead>
-                <tr className="bg-surface-2 text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-medium">Nama Kategori</th>
-                  <th className="px-4 py-3 text-right font-medium">
-                    Jumlah produk
-                  </th>
-                  <th className="px-4 py-3 text-right font-medium">Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagedCategories.map((category) => (
-                  <tr key={category.id} className="border-t border-line">
-                    <td className="px-4 py-3 font-medium">{category.name}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {category.productCount}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(category)}
-                          className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-medium transition hover:border-brand hover:text-brand"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(category)}
-                          disabled={pending}
-                          className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-medium transition hover:border-danger hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    </td>
+          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-sm">
+                <thead>
+                  <tr className="bg-surface-2 text-left text-xs uppercase tracking-wide text-muted">
+                    <th className="px-4 py-3 font-medium">Nama Kategori</th>
+                    <th className="px-4 py-3 text-right font-medium">
+                      Jumlah produk
+                    </th>
+                    <th className="px-4 py-3 text-right font-medium">Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pagedCategories.map((category) => (
+                    <tr key={category.id} className="border-t border-line">
+                      <td className="px-4 py-3 font-medium">{category.name}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {category.productCount}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(category)}
+                            className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-medium transition hover:border-brand hover:text-brand"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(category)}
+                            disabled={pending}
+                            className="cursor-pointer rounded-lg border border-line px-3 py-1.5 text-xs font-medium transition hover:border-danger hover:bg-danger-soft hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-        <Pagination
-          page={currentPage}
-          pageSize={PAGE_SIZE}
-          total={visibleCategories.length}
-          itemLabel="kategori"
-          onPageChange={setPage}
-        />
+          <Pagination
+            page={currentPage}
+            pageSize={PAGE_SIZE}
+            total={visibleCategories.length}
+            itemLabel="kategori"
+            onPageChange={setPage}
+          />
         </>
       )}
 
@@ -251,11 +250,7 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
           </>
         }
       >
-        <form
-          id="category-form"
-          onSubmit={handleSubmit}
-          className="space-y-4"
-        >
+        <form id="category-form" onSubmit={handleSubmit} className="space-y-4">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">
               Nama Kategori

@@ -1,32 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import {
-  AnnualReportContent,
-  type AnnualMonth,
-} from "@/components/reports/annual-report-content";
+  fetchAnnualReport,
+  type AnnualReportData,
+} from "@/actions/reports";
+import { AnnualReportContent } from "@/components/reports/annual-report-content";
 import { Modal } from "@/components/ui/modal";
-import type { ReportProduct, ReportSummary } from "@/lib/types";
-
-export type AnnualReportData = {
-  year: number;
-  summary: ReportSummary;
-  months: AnnualMonth[];
-  products: ReportProduct[];
-};
 
 export function AnnualReportDialog({
   currentYear,
-  reports,
+  initialReport,
+  availableYears,
 }: {
   currentYear: number;
-  reports: AnnualReportData[];
+  initialReport: AnnualReportData;
+  availableYears: number[];
 }) {
   const [open, setOpen] = useState(false);
   const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [reports, setReports] = useState<AnnualReportData[]>([initialReport]);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
   const report =
-    reports.find((item) => item.year === selectedYear) ?? reports[0];
+    reports.find((item) => item.year === selectedYear) ??
+    (selectedYear === currentYear ? initialReport : undefined);
+  const loadingYear = pending ? selectedYear : null;
+
+  function changeYear(year: number) {
+    setSelectedYear(year);
+    setError(null);
+    if (reports.some((item) => item.year === year)) return;
+    if (year === currentYear) return;
+    startTransition(async () => {
+      const res = await fetchAnnualReport(year);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setReports((current) => [...current, res.data]);
+    });
+  }
 
   return (
     <>
@@ -54,7 +70,7 @@ export function AnnualReportDialog({
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={`Laporan Tahunan ${report?.year ?? currentYear}`}
+        title={`Laporan Tahunan ${selectedYear}`}
         size="2xl"
         footer={
           <>
@@ -66,7 +82,7 @@ export function AnnualReportDialog({
               Tutup
             </button>
             <Link
-              href={`/reports/annual?year=${report?.year ?? currentYear}&print=1`}
+              href={`/reports/annual?year=${selectedYear}&print=1`}
               target="_blank"
               rel="noopener"
               className="cursor-pointer rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-fg transition hover:bg-brand-hover"
@@ -76,32 +92,47 @@ export function AnnualReportDialog({
           </>
         }
       >
-        {report && (
-          <div className="space-y-5">
-            {reports.length > 1 && (
-              <label className="inline-flex items-center gap-2 text-sm text-muted">
-                Tahun
-                <select
-                  value={report.year}
-                  onChange={(e) => setSelectedYear(Number(e.target.value))}
-                  className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-2 text-sm text-fg outline-none transition focus:border-brand"
-                >
-                  {reports.map((item) => (
-                    <option key={item.year} value={item.year}>
-                      {item.year}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+        <div className="space-y-5">
+          {availableYears.length > 1 && (
+            <label className="inline-flex items-center gap-2 text-sm text-muted">
+              Tahun
+              <select
+                value={selectedYear}
+                onChange={(e) => changeYear(Number(e.target.value))}
+                disabled={pending}
+                className="cursor-pointer rounded-xl border border-line bg-bg px-3 py-2 text-sm text-fg outline-none transition focus:border-brand disabled:cursor-wait disabled:opacity-60"
+              >
+                {availableYears.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            >
+              {error}
+            </p>
+          )}
+
+          {report ? (
             <AnnualReportContent
               year={report.year}
               summary={report.summary}
               months={report.months}
               products={report.products}
             />
-          </div>
-        )}
+          ) : (
+            <p className="py-10 text-center text-sm text-muted">
+              {loadingYear ? "Memuat laporan..." : "Laporan belum tersedia."}
+            </p>
+          )}
+        </div>
       </Modal>
     </>
   );

@@ -240,7 +240,7 @@ export function ProductsClient({
     e.preventDefault();
     setError(null);
     if (form.hasExpiry && !form.expiredAt) {
-      setError("Tanggal kadaluarsa wajib diisi.");
+      setError("Tanggal kedaluwarsa wajib diisi.");
       return;
     }
     const input = {
@@ -400,7 +400,7 @@ export function ProductsClient({
                     onSort={toggleSort}
                   />
                   <th className="px-4 py-3 text-left font-medium">
-                    Kadaluarsa
+                    Kedaluwarsa
                   </th>
                   <SortHeader
                     label="Terakhir diupdate"
@@ -614,7 +614,7 @@ export function ProductsClient({
           </div>
 
           <div className="space-y-3 border-t border-line pt-5">
-            <p className={sectionLabelClass}>Kadaluarsa</p>
+            <p className={sectionLabelClass}>Kedaluwarsa</p>
             <div
               className={`rounded-xl border bg-bg p-3.5 transition ${
                 form.hasExpiry
@@ -650,7 +650,7 @@ export function ProductsClient({
                   </svg>
                 </span>
                 <span className="min-w-0 text-sm font-medium">
-                  Barang ini memiliki tanggal kadaluarsa
+                  Barang ini memiliki tanggal kedaluwarsa
                 </span>
               </label>
               {form.hasExpiry && (
@@ -658,7 +658,7 @@ export function ProductsClient({
                   <DatePicker
                     value={form.expiredAt}
                     onChange={(expiredAt) => setForm({ ...form, expiredAt })}
-                    placeholder="Pilih tanggal kadaluarsa"
+                    placeholder="Pilih tanggal kedaluwarsa"
                   />
                 </div>
               )}

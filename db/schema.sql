@@ -143,8 +143,8 @@ INSERT IGNORE INTO payment_methods
   ('qris', 'QRIS', 'none', 0, 0, 1, 2),
   ('debit', 'Kartu Debit', 'none', 0, 0, 1, 3);
 
--- Produk contoh: lengkap dengan harga beli dan tanggal kadaluarsa.
--- Sebagian tanggal kadaluarsa sudah lewat (expired) untuk uji peringatan kasir.
+-- Produk contoh: lengkap dengan harga beli dan tanggal kedaluwarsa.
+-- Sebagian tanggal kedaluwarsa sudah lewat (expired) untuk uji peringatan kasir.
 INSERT IGNORE INTO products (sku, name, category, cost_price, price, stock, expired_at) VALUES
   ('KOP-001', 'Kopi Susu Gula Aren', 'Minuman', 11000.00, 18000.00, 40, DATE_ADD(CURDATE(), INTERVAL 14 DAY)),
   ('KOP-002', 'Americano', 'Minuman', 9000.00, 15000.00, 35, DATE_ADD(CURDATE(), INTERVAL 30 DAY)),

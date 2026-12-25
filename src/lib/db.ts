@@ -10,7 +10,7 @@ function createPool() {
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? "root",
     password: process.env.DB_PASSWORD ?? "",
-    database: process.env.DB_NAME ?? "pos_db",
+    database: process.env.DB_NAME ?? "mypos",
     waitForConnections: true,
     connectionLimit: Number(process.env.DB_POOL_SIZE ?? 10),
     maxIdle: Number(process.env.DB_POOL_SIZE ?? 10),

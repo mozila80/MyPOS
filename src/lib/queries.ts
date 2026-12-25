@@ -8,9 +8,11 @@ import {
   type Category,
   type PaymentMethod,
   type Product,
+  type AnnualReport,
   type ReportDay,
   type ReportMonth,
   type ReportProduct,
+  type ReportSummary,
   type SaleDetail,
   type SaleItem,
   type SaleSummary,
@@ -50,14 +52,14 @@ type SettingsRow = RowDataPacket & {
   receipt_order: string;
   updated_at: Date | string;
 };
-type ReportSummaryRow = RowDataPacket & {
+type ReportTotalsRow = RowDataPacket & {
   count: number | string;
   subtotal: number | string;
   tax: number | string;
   total: number | string;
+  items_sold: number | string;
+  cost: number | string;
 };
-type ReportQtyRow = RowDataPacket & { items_sold: number | string };
-type ReportCostRow = RowDataPacket & { cost: number | string };
 type ReportDayRow = RowDataPacket & {
   date: string;
   count: number | string;
@@ -70,15 +72,12 @@ type ReportProductRow = RowDataPacket & {
   qty: number | string;
   total: number | string;
 };
-type ReportMonthSalesRow = RowDataPacket & {
+type ReportMonthRow = RowDataPacket & {
   month: number | string;
   count: number | string;
   subtotal: number | string;
   tax: number | string;
   total: number | string;
-};
-type ReportMonthItemsRow = RowDataPacket & {
-  month: number | string;
   items_sold: number | string;
   cost: number | string;
 };
@@ -102,6 +101,47 @@ type PaymentMethodRow = RowDataPacket & {
   is_active: number | string;
   sort_order: number | string;
 };
+
+// Rentang tanggal jadi batas created_at agar indeks idx_sales_created_at terpakai
+// (DATE(created_at) BETWEEN ... membuat MySQL memindai seluruh tabel).
+function dayRange(from: string, to: string): [string, string] {
+  const end = new Date(`${to}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return [`${from} 00:00:00`, `${end.toISOString().slice(0, 10)} 00:00:00`];
+}
+
+// Ringkasan penjualan dan item (qty + modal) dalam satu query.
+const TOTALS_SQL = `SELECT s.count, s.subtotal, s.tax, s.total, i.items_sold, i.cost
+  FROM
+    (SELECT COUNT(*) AS count, COALESCE(SUM(subtotal), 0) AS subtotal,
+            COALESCE(SUM(tax_amount), 0) AS tax, COALESCE(SUM(total), 0) AS total
+     FROM sales WHERE created_at >= ? AND created_at < ?) AS s,
+    (SELECT COALESCE(SUM(si.qty), 0) AS items_sold,
+            COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     LEFT JOIN products p ON p.id = si.product_id
+     WHERE s.created_at >= ? AND s.created_at < ?) AS i`;
+
+// Ringkasan per bulan (penjualan + item + modal) dalam satu query.
+const MONTHLY_SQL = `SELECT m.month, m.count, m.subtotal, m.tax, m.total,
+         COALESCE(i.items_sold, 0) AS items_sold, COALESCE(i.cost, 0) AS cost
+  FROM
+    (SELECT MONTH(created_at) AS month, COUNT(*) AS count,
+            COALESCE(SUM(subtotal), 0) AS subtotal,
+            COALESCE(SUM(tax_amount), 0) AS tax,
+            COALESCE(SUM(total), 0) AS total
+     FROM sales WHERE created_at >= ? AND created_at < ?
+     GROUP BY MONTH(created_at)) AS m
+  LEFT JOIN
+    (SELECT MONTH(s.created_at) AS month,
+            COALESCE(SUM(si.qty), 0) AS items_sold,
+            COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     LEFT JOIN products p ON p.id = si.product_id
+     WHERE s.created_at >= ? AND s.created_at < ?
+     GROUP BY MONTH(s.created_at)) AS i ON i.month = m.month`;
 
 const getPaymentMethods = cache(async function getPaymentMethods(): Promise<PaymentMethod[]> {
   try {
@@ -145,7 +185,8 @@ export async function getProducts(): Promise<Product[]> {
 export async function getTodayStats(): Promise<TodayStats> {
   const [rows] = await pool.query<StatsRow[]>(
     `SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total
-     FROM sales WHERE DATE(created_at) = CURDATE()`,
+     FROM sales
+     WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY`,
   );
   return {
     count: Number(rows[0]?.count ?? 0),
@@ -263,10 +304,11 @@ export async function getSales(): Promise<SaleSummary[]> {
     `SELECT s.id, s.invoice_no, s.subtotal, s.discount, s.tax_rate,
             s.tax_amount, s.payment_fee_type, s.payment_fee_value, s.payment_fee,
             s.total, s.paid, s.change_amount, s.payment_method,
-            COALESCE((SELECT u.name FROM users u WHERE u.id = s.cashier_id), s.cashier_name) AS cashier_name,
+            COALESCE(u.name, s.cashier_name) AS cashier_name,
             s.created_at,
             COUNT(si.id) AS item_count
      FROM sales s
+     LEFT JOIN users u ON u.id = s.cashier_id
      LEFT JOIN sale_items si ON si.sale_id = s.id
      GROUP BY s.id
      ORDER BY s.id DESC
@@ -291,82 +333,102 @@ export async function getSales(): Promise<SaleSummary[]> {
   }));
 }
 
+const PRODUCTS_SQL = `SELECT si.product_name AS name, SUM(si.qty) AS qty, SUM(si.line_total) AS total
+  FROM sale_items si
+  JOIN sales s ON s.id = si.sale_id
+  WHERE s.created_at >= ? AND s.created_at < ?
+  GROUP BY si.product_name
+  ORDER BY qty DESC, name ASC
+  LIMIT 10`;
+
+function toSummary(row: ReportTotalsRow | undefined): ReportSummary {
+  const subtotal = Number(row?.subtotal ?? 0);
+  const cost = Number(row?.cost ?? 0);
+  return {
+    count: Number(row?.count ?? 0),
+    subtotal,
+    tax: Number(row?.tax ?? 0),
+    total: Number(row?.total ?? 0),
+    itemsSold: Number(row?.items_sold ?? 0),
+    profit: Math.round(subtotal - cost),
+  };
+}
+
+function toProducts(rows: ReportProductRow[]): ReportProduct[] {
+  return rows.map((r) => ({
+    name: r.name,
+    qty: Number(r.qty),
+    total: Number(r.total),
+  }));
+}
+
+function toMonths(rows: ReportMonthRow[]): ReportMonth[] {
+  const byMonth = new Map(rows.map((row) => [Number(row.month), row]));
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = index + 1;
+    const row = byMonth.get(month);
+    const subtotal = Number(row?.subtotal ?? 0);
+    const cost = Number(row?.cost ?? 0);
+    return {
+      month,
+      count: Number(row?.count ?? 0),
+      itemsSold: Number(row?.items_sold ?? 0),
+      subtotal,
+      tax: Number(row?.tax ?? 0),
+      total: Number(row?.total ?? 0),
+      profit: Math.round(subtotal - cost),
+    };
+  });
+}
+
 export async function getReport(
   from: string,
   to: string,
 ): Promise<SalesReport> {
-  const [summaryRows] = await pool.query<ReportSummaryRow[]>(
-    `SELECT COUNT(*) AS count,
-            COALESCE(SUM(subtotal), 0) AS subtotal,
-            COALESCE(SUM(tax_amount), 0) AS tax,
-            COALESCE(SUM(total), 0) AS total
-     FROM sales WHERE DATE(created_at) BETWEEN ? AND ?`,
-    [from, to],
-  );
-  const [qtyRows] = await pool.query<ReportQtyRow[]>(
-    `SELECT COALESCE(SUM(si.qty), 0) AS items_sold
-     FROM sale_items si
-     JOIN sales s ON s.id = si.sale_id
-     WHERE DATE(s.created_at) BETWEEN ? AND ?`,
-    [from, to],
-  );
-  const [costRows] = await pool.query<ReportCostRow[]>(
-    `SELECT COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
-     FROM sale_items si
-     JOIN sales s ON s.id = si.sale_id
-     LEFT JOIN products p ON p.id = si.product_id
-     WHERE DATE(s.created_at) BETWEEN ? AND ?`,
-    [from, to],
-  );
-  const [dayRows] = await pool.query<ReportDayRow[]>(
-    `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date,
-            COUNT(*) AS count,
-            COALESCE(SUM(subtotal), 0) AS subtotal,
-            COALESCE(SUM(tax_amount), 0) AS tax,
-            COALESCE(SUM(total), 0) AS total
-     FROM sales WHERE DATE(created_at) BETWEEN ? AND ?
-     GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
-     ORDER BY date DESC`,
-    [from, to],
-  );
-  const [productRows] = await pool.query<ReportProductRow[]>(
-    `SELECT si.product_name AS name, SUM(si.qty) AS qty, SUM(si.line_total) AS total
-     FROM sale_items si
-     JOIN sales s ON s.id = si.sale_id
-     WHERE DATE(s.created_at) BETWEEN ? AND ?
-     GROUP BY si.product_name
-     ORDER BY qty DESC, name ASC
-     LIMIT 10`,
-    [from, to],
-  );
+  const [start, end] = dayRange(from, to);
+  const [totalsResult, dayResult, productResult] = await Promise.all([
+    pool.query<ReportTotalsRow[]>(TOTALS_SQL, [start, end, start, end]),
+    pool.query<ReportDayRow[]>(
+      `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date,
+              COUNT(*) AS count,
+              COALESCE(SUM(subtotal), 0) AS subtotal,
+              COALESCE(SUM(tax_amount), 0) AS tax,
+              COALESCE(SUM(total), 0) AS total
+       FROM sales WHERE created_at >= ? AND created_at < ?
+       GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+       ORDER BY date DESC`,
+      [start, end],
+    ),
+    pool.query<ReportProductRow[]>(PRODUCTS_SQL, [start, end]),
+  ]);
 
-  const s = summaryRows[0];
-  const days: ReportDay[] = dayRows.map((r) => ({
+  const days: ReportDay[] = dayResult[0].map((r) => ({
     date: r.date,
     count: Number(r.count),
     subtotal: Number(r.subtotal),
     tax: Number(r.tax),
     total: Number(r.total),
   }));
-  const products: ReportProduct[] = productRows.map((r) => ({
-    name: r.name,
-    qty: Number(r.qty),
-    total: Number(r.total),
-  }));
 
   return {
-    summary: {
-      count: Number(s?.count ?? 0),
-      subtotal: Number(s?.subtotal ?? 0),
-      tax: Number(s?.tax ?? 0),
-      total: Number(s?.total ?? 0),
-      itemsSold: Number(qtyRows[0]?.items_sold ?? 0),
-      profit: Math.round(
-        Number(s?.subtotal ?? 0) - Number(costRows[0]?.cost ?? 0),
-      ),
-    },
+    summary: toSummary(totalsResult[0][0]),
     days,
-    products,
+    products: toProducts(productResult[0]),
+  };
+}
+
+export async function getAnnualReport(year: number): Promise<AnnualReport> {
+  const start = `${year}-01-01 00:00:00`;
+  const end = `${year + 1}-01-01 00:00:00`;
+  const [totalsResult, monthResult, productResult] = await Promise.all([
+    pool.query<ReportTotalsRow[]>(TOTALS_SQL, [start, end, start, end]),
+    pool.query<ReportMonthRow[]>(MONTHLY_SQL, [start, end, start, end]),
+    pool.query<ReportProductRow[]>(PRODUCTS_SQL, [start, end]),
+  ]);
+  return {
+    summary: toSummary(totalsResult[0][0]),
+    months: toMonths(monthResult[0]),
+    products: toProducts(productResult[0]),
   };
 }
 
@@ -383,51 +445,14 @@ export async function getMonthlyReport(
   from: string,
   to: string,
 ): Promise<ReportMonth[]> {
-  const [salesRows] = await pool.query<ReportMonthSalesRow[]>(
-    `SELECT MONTH(created_at) AS month,
-            COUNT(*) AS count,
-            COALESCE(SUM(subtotal), 0) AS subtotal,
-            COALESCE(SUM(tax_amount), 0) AS tax,
-            COALESCE(SUM(total), 0) AS total
-     FROM sales WHERE DATE(created_at) BETWEEN ? AND ?
-     GROUP BY MONTH(created_at)`,
-    [from, to],
-  );
-  const [itemRows] = await pool.query<ReportMonthItemsRow[]>(
-    `SELECT MONTH(s.created_at) AS month,
-            COALESCE(SUM(si.qty), 0) AS items_sold,
-            COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
-     FROM sale_items si
-     JOIN sales s ON s.id = si.sale_id
-     LEFT JOIN products p ON p.id = si.product_id
-     WHERE DATE(s.created_at) BETWEEN ? AND ?
-     GROUP BY MONTH(s.created_at)`,
-    [from, to],
-  );
-
-  const salesByMonth = new Map(
-    salesRows.map((row) => [Number(row.month), row]),
-  );
-  const itemsByMonth = new Map(
-    itemRows.map((row) => [Number(row.month), row]),
-  );
-
-  return Array.from({ length: 12 }, (_, index) => {
-    const month = index + 1;
-    const sales = salesByMonth.get(month);
-    const items = itemsByMonth.get(month);
-    const subtotal = Number(sales?.subtotal ?? 0);
-    const cost = Number(items?.cost ?? 0);
-    return {
-      month,
-      count: Number(sales?.count ?? 0),
-      itemsSold: Number(items?.items_sold ?? 0),
-      subtotal,
-      tax: Number(sales?.tax ?? 0),
-      total: Number(sales?.total ?? 0),
-      profit: Math.round(subtotal - cost),
-    };
-  });
+  const [start, end] = dayRange(from, to);
+  const [rows] = await pool.query<ReportMonthRow[]>(MONTHLY_SQL, [
+    start,
+    end,
+    start,
+    end,
+  ]);
+  return toMonths(rows);
 }
 
 export async function getSaleDetail(id: number): Promise<SaleDetail | null> {

@@ -1,6 +1,6 @@
 "use server";
 
-import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import type { ResultSetHeader } from "mysql2";
 import {
   ADMIN_ERROR,
   hasAdminSession,
@@ -8,16 +8,6 @@ import {
 } from "@/lib/action-helpers";
 import { pool } from "@/lib/db";
 import type { ActionResult, ProductInput } from "@/lib/types";
-
-async function skuTaken(sku: string, excludeId?: number): Promise<boolean> {
-  const [rows] = await pool.query<RowDataPacket[]>(
-    excludeId
-      ? "SELECT id FROM products WHERE sku = ? AND id <> ? LIMIT 1"
-      : "SELECT id FROM products WHERE sku = ? LIMIT 1",
-    excludeId ? [sku, excludeId] : [sku],
-  );
-  return rows.length > 0;
-}
 
 function isDuplicateSkuError(err: unknown): boolean {
   return (
@@ -51,7 +41,7 @@ function parseProduct(
       Number.isNaN(date.getTime()) ||
       date.toISOString().slice(0, 10) !== value
     ) {
-      return { ok: false, error: "Tanggal kadaluarsa tidak valid." };
+      return { ok: false, error: "Tanggal kedaluwarsa tidak valid." };
     }
     expiredAt = value;
   }
@@ -104,9 +94,8 @@ export async function createProduct(
   try {
     const { sku, name, category, costPrice, price, stock, expiredAt } =
       parsed.value;
-    if (await skuTaken(sku)) {
-      return { ok: false, error: `SKU "${sku}" sudah dipakai produk lain.` };
-    }
+    // SKU unik dijaga oleh UNIQUE KEY uq_products_sku; error duplikat
+    // ditangani di blok catch, jadi tidak perlu SELECT cek dulu.
     await pool.execute(
       "INSERT INTO products (sku, name, category, cost_price, price, stock, expired_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [sku, name, category, costPrice, price, stock, expiredAt],
@@ -139,9 +128,6 @@ export async function updateProduct(
   try {
     const { sku, name, category, costPrice, price, stock, expiredAt } =
       parsed.value;
-    if (await skuTaken(sku, productId)) {
-      return { ok: false, error: `SKU "${sku}" sudah dipakai produk lain.` };
-    }
     const [result] = await pool.execute<ResultSetHeader>(
       "UPDATE products SET sku = ?, name = ?, category = ?, cost_price = ?, price = ?, stock = ?, expired_at = ? WHERE id = ?",
       [sku, name, category, costPrice, price, stock, expiredAt, productId],

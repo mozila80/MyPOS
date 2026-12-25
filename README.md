@@ -5,7 +5,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
 ## Fitur
 
 - **Kasir** (`/`): cari & filter produk, keranjang (tersimpan walau pindah halaman), pembayaran Tunai/QRIS/Kartu Debit, hitung pajak dan kembalian, struk, dan ringkasan hari ini. Tombol **Buka Display** membuka layar pelanggan untuk kasir yang sedang login.
-- **Produk** (`/products`): tambah, edit, hapus produk; atur harga, stok, dan kategori (pilih dari daftar kategori). Input harga memakai awalan `Rp` dan pemisah ribuan, stok memakai pemisah ribuan, dan tanggal kadaluarsa dipilih lewat datepicker.
+- **Produk** (`/products`): tambah, edit, hapus produk; atur harga, stok, dan kategori (pilih dari daftar kategori). Input harga memakai awalan `Rp` dan pemisah ribuan, stok memakai pemisah ribuan, dan tanggal kedaluwarsa dipilih lewat datepicker.
 - **Kategori** (`/categories`): tambah, ubah nama, dan hapus kategori barang. Ganti nama kategori ikut memperbarui kategori semua produknya. Kategori yang masih dipakai produk atau kategori `Umum` tidak bisa dihapus.
 - **Laporan** (`/reports`): ringkasan periode (jumlah transaksi, item terjual, omzet, pajak, laba), grafik penjualan per hari, tabel penjualan per hari, dan produk terlaris. Laba dihitung dari subtotal penjualan dikurangi modal (qty × harga beli). Pilih rentang tanggal lewat datepicker lalu klik **Tampilkan**, atau pakai tombol cepat **Hari Ini** / **7 Hari Terakhir** / **Bulan ini**. Isi satu tanggal saja untuk menampilkan hari itu. Tombol **Laporan Tahunan** membuka modal laporan tahunan: ringkasan, tabel per bulan (transaksi, item terjual, omzet, pajak, laba), dan produk terlaris, dengan pilihan tahun bila ada data tahun lain. Tombol **Cetak PDF** membuka halaman `/reports/annual` dan memunculkan dialog cetak browser untuk menyimpan sebagai PDF.
 - **Transaksi** (`/transactions`): riwayat penjualan dan detail struk. Filter: cari resi, kasir, metode pembayaran, dan periode (datepicker, tombol **Tampilkan**, serta preset **Hari Ini** / **7 Hari Terakhir** / **Bulan ini**). Tombol **Reset** menghapus semua filter.
@@ -39,7 +39,7 @@ Sistem Point of Sale dengan Next.js 16, MySQL, Tailwind CSS.
    mysql -u root -p mypos < db/schema.sql
    ```
 
-   `db/schema.sql` membuat semua tabel lengkap (`products` dengan harga beli dan tanggal kadaluarsa, `sales`, `sale_items`, `categories`, `settings`, `users`, `display_state`, `payment_methods`), mengisi pengaturan toko, 48 produk contoh (sebagian sudah kedaluwarsa untuk uji peringatan kasir), kategori, dan user contoh `admin`/`admin123` serta `kasir`/`kasir123`. Aman diimpor ulang: tabel dan data contoh dilewati bila sudah ada. File ini untuk database baru; database dari versi lama perlu disesuaikan kolomnya secara manual.
+   `db/schema.sql` membuat semua tabel lengkap (`products` dengan harga beli dan tanggal kedaluwarsa, `sales`, `sale_items`, `categories`, `settings`, `users`, `display_state`, `payment_methods`), mengisi pengaturan toko, 48 produk contoh (sebagian sudah kedaluwarsa untuk uji peringatan kasir), kategori, dan user contoh `admin`/`admin123` serta `kasir`/`kasir123`. Aman diimpor ulang: tabel dan data contoh dilewati bila sudah ada. File ini untuk database baru; database dari versi lama perlu disesuaikan kolomnya secara manual.
 
 4. Jalankan aplikasi:
 
@@ -84,7 +84,7 @@ src/
     api/branding/[kind]/  penyaji gambar favicon/ikon
   actions/                server action per fitur
     sales.ts              checkout penjualan
-    products.ts           CRUD produk (harga beli, harga jual, kadaluarsa)
+    products.ts           CRUD produk (harga beli, harga jual, kedaluwarsa)
     categories.ts         CRUD kategori
     settings.ts           simpan pengaturan website
     users.ts              CRUD pengguna
