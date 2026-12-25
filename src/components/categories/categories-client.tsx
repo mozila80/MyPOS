@@ -269,11 +269,6 @@ export function CategoriesClient({ categories }: { categories: Category[] }) {
               placeholder="Masukkan Nama Kategori"
               className="w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20"
             />
-            {editing && (
-              <span className="mt-1.5 block text-xs text-muted">
-                Nama baru juga dipakai oleh semua produk di kategori ini.
-              </span>
-            )}
           </label>
 
           {error && (

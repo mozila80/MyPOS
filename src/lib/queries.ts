@@ -9,6 +9,7 @@ import {
   type PaymentMethod,
   type Product,
   type ReportDay,
+  type ReportMonth,
   type ReportProduct,
   type SaleDetail,
   type SaleItem,
@@ -56,6 +57,7 @@ type ReportSummaryRow = RowDataPacket & {
   total: number | string;
 };
 type ReportQtyRow = RowDataPacket & { items_sold: number | string };
+type ReportCostRow = RowDataPacket & { cost: number | string };
 type ReportDayRow = RowDataPacket & {
   date: string;
   count: number | string;
@@ -68,6 +70,19 @@ type ReportProductRow = RowDataPacket & {
   qty: number | string;
   total: number | string;
 };
+type ReportMonthSalesRow = RowDataPacket & {
+  month: number | string;
+  count: number | string;
+  subtotal: number | string;
+  tax: number | string;
+  total: number | string;
+};
+type ReportMonthItemsRow = RowDataPacket & {
+  month: number | string;
+  items_sold: number | string;
+  cost: number | string;
+};
+type ReportYearRow = RowDataPacket & { year: number | string };
 type BrandingRow = RowDataPacket & {
   data: Buffer | null;
   type: string | null;
@@ -295,6 +310,14 @@ export async function getReport(
      WHERE DATE(s.created_at) BETWEEN ? AND ?`,
     [from, to],
   );
+  const [costRows] = await pool.query<ReportCostRow[]>(
+    `SELECT COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     LEFT JOIN products p ON p.id = si.product_id
+     WHERE DATE(s.created_at) BETWEEN ? AND ?`,
+    [from, to],
+  );
   const [dayRows] = await pool.query<ReportDayRow[]>(
     `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date,
             COUNT(*) AS count,
@@ -338,10 +361,73 @@ export async function getReport(
       tax: Number(s?.tax ?? 0),
       total: Number(s?.total ?? 0),
       itemsSold: Number(qtyRows[0]?.items_sold ?? 0),
+      profit: Math.round(
+        Number(s?.subtotal ?? 0) - Number(costRows[0]?.cost ?? 0),
+      ),
     },
     days,
     products,
   };
+}
+
+export async function getSalesYears(currentYear: number): Promise<number[]> {
+  const [rows] = await pool.query<ReportYearRow[]>(
+    "SELECT DISTINCT YEAR(created_at) AS year FROM sales ORDER BY year DESC",
+  );
+  const years = new Set(rows.map((row) => Number(row.year)));
+  years.add(currentYear);
+  return [...years].sort((a, b) => b - a);
+}
+
+export async function getMonthlyReport(
+  from: string,
+  to: string,
+): Promise<ReportMonth[]> {
+  const [salesRows] = await pool.query<ReportMonthSalesRow[]>(
+    `SELECT MONTH(created_at) AS month,
+            COUNT(*) AS count,
+            COALESCE(SUM(subtotal), 0) AS subtotal,
+            COALESCE(SUM(tax_amount), 0) AS tax,
+            COALESCE(SUM(total), 0) AS total
+     FROM sales WHERE DATE(created_at) BETWEEN ? AND ?
+     GROUP BY MONTH(created_at)`,
+    [from, to],
+  );
+  const [itemRows] = await pool.query<ReportMonthItemsRow[]>(
+    `SELECT MONTH(s.created_at) AS month,
+            COALESCE(SUM(si.qty), 0) AS items_sold,
+            COALESCE(SUM(si.qty * COALESCE(p.cost_price, 0)), 0) AS cost
+     FROM sale_items si
+     JOIN sales s ON s.id = si.sale_id
+     LEFT JOIN products p ON p.id = si.product_id
+     WHERE DATE(s.created_at) BETWEEN ? AND ?
+     GROUP BY MONTH(s.created_at)`,
+    [from, to],
+  );
+
+  const salesByMonth = new Map(
+    salesRows.map((row) => [Number(row.month), row]),
+  );
+  const itemsByMonth = new Map(
+    itemRows.map((row) => [Number(row.month), row]),
+  );
+
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = index + 1;
+    const sales = salesByMonth.get(month);
+    const items = itemsByMonth.get(month);
+    const subtotal = Number(sales?.subtotal ?? 0);
+    const cost = Number(items?.cost ?? 0);
+    return {
+      month,
+      count: Number(sales?.count ?? 0),
+      itemsSold: Number(items?.items_sold ?? 0),
+      subtotal,
+      tax: Number(sales?.tax ?? 0),
+      total: Number(sales?.total ?? 0),
+      profit: Math.round(subtotal - cost),
+    };
+  });
 }
 
 export async function getSaleDetail(id: number): Promise<SaleDetail | null> {

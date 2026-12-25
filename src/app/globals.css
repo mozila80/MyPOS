@@ -263,3 +263,33 @@ body {
   animation: cart-item-out 0.32s ease-in both;
   pointer-events: none;
 }
+
+@media print {
+  :root,
+  .dark {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f2f4f7;
+    --fg: #101828;
+    --muted: #475467;
+    --line: #d0d5dd;
+    --brand: #059669;
+    --brand-hover: #047857;
+    --brand-fg: #ffffff;
+    --brand-soft: #ecfdf5;
+    color-scheme: light;
+  }
+
+  header {
+    display: none !important;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+}

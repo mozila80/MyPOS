@@ -44,6 +44,14 @@ const EMPTY_FORM: FormState = {
 
 const inputClass =
   "w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-brand focus:ring-2 focus:ring-brand/20";
+
+function onlyDigits(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+function formatRibuan(value: string) {
+  return onlyDigits(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
 const labelClass = "mb-1.5 block text-sm font-medium";
 const sectionLabelClass =
   "text-[11px] font-semibold uppercase tracking-wider text-muted";
@@ -78,6 +86,10 @@ function SortHeader({
   const arrow = active ? (dir === "asc" ? "↑" : "↓") : "↕";
   return (
     <th
+      scope="col"
+      aria-sort={
+        active ? (dir === "asc" ? "ascending" : "descending") : undefined
+      }
       className={`px-4 py-3 font-medium ${align === "right" ? "text-right" : "text-left"}`}
     >
       <button
@@ -93,6 +105,38 @@ function SortHeader({
         </span>
       </button>
     </th>
+  );
+}
+
+function RupiahField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="block">
+      <span className={labelClass}>{label}</span>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-muted">
+          Rp
+        </span>
+        <input
+          required
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={11}
+          value={formatRibuan(value)}
+          onChange={(e) => onChange(onlyDigits(e.target.value))}
+          placeholder="0"
+          className={`${inputClass} pl-10 tabular-nums`}
+        />
+      </div>
+    </label>
   );
 }
 
@@ -370,7 +414,10 @@ export function ProductsClient({
               </thead>
               <tbody>
                 {pagedProducts.map((product) => (
-                  <tr key={product.id} className="border-t border-line">
+                  <tr
+                    key={product.id}
+                    className="border-t border-line transition hover:bg-surface-2/50"
+                  >
                     <td className="px-4 py-3 font-mono text-xs">
                       {product.sku || <span className="text-muted">-</span>}
                     </td>
@@ -396,7 +443,7 @@ export function ProductsClient({
                               : "bg-surface-2 text-muted"
                         }`}
                       >
-                        {product.stock}
+                        {product.stock.toLocaleString("id-ID")}
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs">
@@ -480,180 +527,152 @@ export function ProductsClient({
         }
       >
         <form id="product-form" onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-4">
-                <p className={sectionLabelClass}>Informasi Produk</p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className={labelClass}>SKU</span>
-                    <input
-                      required
-                      maxLength={60}
-                      autoFocus
-                      value={form.sku}
-                      onChange={(e) =>
-                        setForm({ ...form, sku: e.target.value })
-                      }
-                      placeholder="Masukkan SKU"
-                      className={`${inputClass} font-mono placeholder:font-sans`}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className={labelClass}>Nama Produk</span>
-                    <input
-                      required
-                      maxLength={120}
-                      value={form.name}
-                      onChange={(e) =>
-                        setForm({ ...form, name: e.target.value })
-                      }
-                      placeholder="Masukkan Nama Produk"
-                      className={inputClass}
-                    />
-                  </label>
-                </div>
-                <label className="block">
-                  <span className={labelClass}>Kategori</span>
-                  <select
-                    required
-                    value={form.category}
-                    onChange={(e) =>
-                      setForm({ ...form, category: e.target.value })
-                    }
-                    className={`${inputClass} cursor-pointer`}
-                  >
-                    {categoryNames.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mt-1.5 block text-xs text-muted">
-                    Tambah atau ubah kategori di halaman{" "}
-                    <Link
-                      href="/categories"
-                      className="font-medium text-brand hover:underline"
-                    >
-                      Kategori
-                    </Link>
-                    .
-                  </span>
-                </label>
-              </div>
-
-              <div className="space-y-4 border-t border-line pt-5">
-                <p className={sectionLabelClass}>Harga &amp; Stok</p>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                  <label className="block">
-                    <span className={labelClass}>Harga Beli</span>
-                    <input
-                      required
-                      type="number"
-                      min={0}
-                      step={500}
-                      inputMode="numeric"
-                      value={form.costPrice}
-                      onChange={(e) =>
-                        setForm({ ...form, costPrice: e.target.value })
-                      }
-                      placeholder="0"
-                      className={`${inputClass} tabular-nums`}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className={labelClass}>Harga Jual</span>
-                    <input
-                      required
-                      type="number"
-                      min={0}
-                      step={500}
-                      inputMode="numeric"
-                      value={form.price}
-                      onChange={(e) =>
-                        setForm({ ...form, price: e.target.value })
-                      }
-                      placeholder="0"
-                      className={`${inputClass} tabular-nums`}
-                    />
-                  </label>
-                  <label className="block">
-                    <span className={labelClass}>Stok</span>
-                    <input
-                      required
-                      type="number"
-                      min={0}
-                      step={1}
-                      inputMode="numeric"
-                      value={form.stock}
-                      onChange={(e) =>
-                        setForm({ ...form, stock: e.target.value })
-                      }
-                      placeholder="0"
-                      className={`${inputClass} tabular-nums`}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-line pt-5">
-                <p className={sectionLabelClass}>Kadaluarsa</p>
-                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-bg p-3.5 transition hover:border-brand/60">
-                  <input
-                    type="checkbox"
-                    checked={form.hasExpiry}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        hasExpiry: e.target.checked,
-                        expiredAt: e.target.checked ? form.expiredAt : "",
-                      })
-                    }
-                    className="peer sr-only"
-                  />
-                  <span className="mt-px grid size-5 shrink-0 place-items-center rounded-md border border-line bg-surface text-brand-fg transition peer-checked:border-brand peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 [&_svg]:opacity-0 peer-checked:[&_svg]:opacity-100">
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="size-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 13l4 4 10-10" />
-                    </svg>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">
-                      Barang ini memiliki tanggal kadaluarsa
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted">
-                      Aktifkan untuk mengisi tanggal expired produk.
-                    </span>
-                  </span>
-                </label>
-                {form.hasExpiry && (
-                  <div>
-                    <p className={labelClass}>Tanggal Kadaluarsa</p>
-                    <DatePicker
-                      value={form.expiredAt}
-                      onChange={(expiredAt) =>
-                        setForm({ ...form, expiredAt })
-                      }
-                      placeholder="Pilih tanggal kadaluarsa"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+          <div className="space-y-4">
+            <p className={sectionLabelClass}>Informasi Produk</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className={labelClass}>SKU</span>
+                <input
+                  required
+                  maxLength={60}
+                  autoFocus
+                  value={form.sku}
+                  onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                  placeholder="Masukkan SKU"
+                  className={`${inputClass} font-mono placeholder:font-sans`}
+                />
+              </label>
+              <label className="block">
+                <span className={labelClass}>Nama Produk</span>
+                <input
+                  required
+                  maxLength={120}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Masukkan Nama Produk"
+                  className={inputClass}
+                />
+              </label>
+            </div>
+            <label className="block">
+              <span className={labelClass}>Kategori</span>
+              <select
+                required
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className={`${inputClass} cursor-pointer`}
+              >
+                {categoryNames.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1.5 block text-xs text-muted">
+                Tambah atau ubah kategori di halaman{" "}
+                <Link
+                  href="/categories"
+                  className="font-medium text-brand hover:underline"
                 >
-                  {error}
-                </p>
+                  Kategori
+                </Link>
+                .
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-4 border-t border-line pt-5">
+            <p className={sectionLabelClass}>Harga &amp; Stok</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <RupiahField
+                label="Harga Beli"
+                value={form.costPrice}
+                onChange={(costPrice) => setForm({ ...form, costPrice })}
+              />
+              <RupiahField
+                label="Harga Jual"
+                value={form.price}
+                onChange={(price) => setForm({ ...form, price })}
+              />
+              <label className="block">
+                <span className={labelClass}>Stok</span>
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={9}
+                  value={formatRibuan(form.stock)}
+                  onChange={(e) =>
+                    setForm({ ...form, stock: onlyDigits(e.target.value) })
+                  }
+                  placeholder="0"
+                  className={`${inputClass} tabular-nums`}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-3 border-t border-line pt-5">
+            <p className={sectionLabelClass}>Kadaluarsa</p>
+            <div
+              className={`rounded-xl border bg-bg p-3.5 transition ${
+                form.hasExpiry
+                  ? "border-brand/60"
+                  : "border-line hover:border-brand/60"
+              }`}
+            >
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={form.hasExpiry}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      hasExpiry: e.target.checked,
+                      expiredAt: e.target.checked ? form.expiredAt : "",
+                    })
+                  }
+                  className="peer sr-only"
+                />
+                <span className="mt-px grid size-5 shrink-0 place-items-center rounded-md border border-line bg-surface text-brand-fg transition peer-checked:border-brand peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30 [&_svg]:opacity-0 peer-checked:[&_svg]:opacity-100">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-3.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 13l4 4 10-10" />
+                  </svg>
+                </span>
+                <span className="min-w-0 text-sm font-medium">
+                  Barang ini memiliki tanggal kadaluarsa
+                </span>
+              </label>
+              {form.hasExpiry && (
+                <div className="mt-3">
+                  <DatePicker
+                    value={form.expiredAt}
+                    onChange={(expiredAt) => setForm({ ...form, expiredAt })}
+                    placeholder="Pilih tanggal kadaluarsa"
+                  />
+                </div>
               )}
+            </div>
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
+            >
+              {error}
+            </p>
+          )}
         </form>
       </Modal>
 

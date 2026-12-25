@@ -288,6 +288,7 @@ export type ReportSummary = {
   tax: number;
   total: number;
   itemsSold: number;
+  profit: number;
 };
 
 export type ReportDay = {
@@ -302,6 +303,16 @@ export type ReportProduct = {
   name: string;
   qty: number;
   total: number;
+};
+
+export type ReportMonth = {
+  month: number;
+  count: number;
+  itemsSold: number;
+  subtotal: number;
+  tax: number;
+  total: number;
+  profit: number;
 };
 
 export type SalesReport = {
